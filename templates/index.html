@@ -29,7 +29,13 @@
           <p class="sub">SIMULATION 01 // PREPARATION</p>
           <h2>ASSEMBLE SQUAD</h2>
         </div>
-        <p class="hint">SELECT OPERATORS</p>
+        <div class="header-right">
+          <p class="hint">SELECT OPERATORS</p>
+          <p class="points-line">
+            <span id="points-left" aria-live="polite"></span>
+            <span class="points-help">// PRESS AND HOLD AN OPERATOR</span>
+          </p>
+        </div>
       </header>
 
       <div class="cards">
@@ -66,15 +72,19 @@
       </div>
 
       <div class="popular-build">
-        <p class="popular-build-title">MOST POPULAR BUILD</p>
-        <p id="popular-build-output" aria-live="polite">Loading...</p>
-        <p id="build-status" aria-live="polite"></p>
+        <div>
+          <p class="popular-build-title">MOST POPULAR BUILD</p>
+          <p id="popular-build-output" aria-live="polite">Loading...</p>
+          <p id="build-status" aria-live="polite"></p>
+        </div>
+        <div id="popular-build-squad"></div>
       </div>
 
       <div class="actions">
         <span class="glint"></span>
         {% if user_id %}
           <a href="/builds" class="community-link">SEE WHAT OTHERS BUILT.</a>
+          <a href="/logout" class="community-link logout-link">LOG OUT</a>
         {% else %}
           <a href="/signin?next=/builds" class="community-link">SIGN IN TO BROWSE BUILDS.</a>
         {% endif %}

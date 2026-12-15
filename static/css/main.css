@@ -12,7 +12,12 @@
   --ok: #3ee07a;
   --text: #e6e6e6;
   --dim: #8a8f99;
-  --lock-size: 110px;
+
+  /* SCALING: the game is designed at 960 x 540. --u is one "game pixel":
+     1px in a 960 x 540 window, 2px in a 1920 x 1080 one.
+     min() picks the side that runs out first, so everything always fits. */
+  --u: min(calc(100vw / 960), calc(100vh / 540));
+  --lock-size: calc(110 * var(--u));
 }
 
 * {
@@ -42,11 +47,11 @@ body {
    ========================================================= */
 .frame {
   position: relative;
-  width: min(94vw, 960px);
-  height: min(53vw, 540px);
+  width: calc(960 * var(--u));
+  height: calc(540 * var(--u));
   overflow: hidden;
   border: 2px solid #22252a;
-  font-size: clamp(9px, 1.4vw, 15px);
+  font-size: calc(15 * var(--u));       /* every em inside follows this */
 }
 
 /* =========================================================
@@ -64,8 +69,8 @@ body {
   padding: 2em 2.4em;
   /* GRADIENTS: grid lines + glow */
   background-image:
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 32px),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px calc(32 * var(--u))),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px calc(32 * var(--u))),
     radial-gradient(circle at 50% 40%, #1b232b, #0d1115 75%);
 }
 
@@ -101,6 +106,9 @@ body {
 }
 
 .popular-build {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   padding: 0.55em 0.8em;
   border-left: 3px solid var(--hazard);
   background: rgba(0, 0, 0, 0.25);
@@ -232,6 +240,170 @@ body {
   transform: translateX(0);
 }
 
+/* ---------- Skill points ---------- */
+.header-right {
+  text-align: right;
+}
+
+.points-line {
+  margin-top: 0.3em;
+  color: var(--hazard);
+  font-family: "Courier New", monospace;
+  font-size: 0.9em;
+  font-weight: bold;
+  letter-spacing: 0.1em;
+}
+
+.points-help {
+  color: var(--dim);
+  font-weight: normal;
+}
+
+/* hold the picture: it dims and the ring fills up.
+   The 0.15s delays stop a normal click from flashing the ring. */
+.card {
+  user-select: none;
+}
+
+.portrait {
+  transition: filter 0.2s ease;
+}
+
+.card.holding .portrait {
+  filter: brightness(0.35);
+  transition: filter 0.25s ease 0.15s;
+}
+
+.stats-ring {
+  position: absolute;
+  top: 4.75em;                          /* middle of the 14em portrait */
+  left: calc(50% - 2.25em);
+  width: 4.5em;
+  height: 4.5em;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+
+.card.holding .stats-ring {
+  opacity: 1;
+  transition: opacity 0.15s ease 0.15s;
+}
+
+.stats-ring svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);            /* start filling from the top */
+}
+
+.stats-ring circle {
+  fill: none;
+  stroke-width: 3;
+}
+
+.ring-empty {
+  stroke: rgba(255, 255, 255, 0.25);
+}
+
+/* 95 = the length of the circle's outline. Offset 95 = empty, 0 = full */
+.ring-fill {
+  stroke: var(--hazard);
+  stroke-dasharray: 95;
+  stroke-dashoffset: 95;
+  transition: stroke-dashoffset 0.15s ease-out;     /* drains quickly when let go */
+}
+
+/* 0.55s + 0.15s delay = HOLD_TIME in points.js */
+.card.holding .ring-fill {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.55s linear 0.15s;
+}
+
+.details-close {
+  position: absolute;
+  right: 0.4em;
+  bottom: 0.4em;
+  width: 1.6em;
+  height: 1.6em;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  font: bold 1em "Courier New", monospace;
+  cursor: pointer;
+}
+
+.details-close:hover {
+  color: var(--text);
+}
+
+/* slides up over the portrait when the card has the "open" class */
+.details {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 14em;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45em;
+  padding: 2.2em 0.6em 0;
+  background: rgba(13, 17, 21, 0.94);
+  font-family: "Courier New", monospace;
+  cursor: default;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(30%);
+  transition: transform 0.2s ease-out, opacity 0.2s ease-out, visibility 0.2s;
+}
+
+.card.open .details {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.stat-row {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+}
+
+.stat-name {
+  width: 2.2em;
+  color: var(--dim);
+  font-size: 0.85em;
+}
+
+.stat-value {
+  flex: 1;
+  font-weight: bold;
+}
+
+.stat-value.boosted {
+  color: var(--ok);                     /* green once points are spent on it */
+}
+
+.stat-button {
+  width: 1.5em;
+  height: 1.5em;
+  border: 1px solid var(--live);
+  background: transparent;
+  color: var(--live);
+  font: bold 1em "Courier New", monospace;
+  cursor: pointer;
+}
+
+.stat-button:hover {
+  background: rgba(34, 211, 238, 0.2);
+}
+
+.stat-button:disabled {
+  border-color: #353a43;
+  color: #454b55;
+  background: transparent;
+  cursor: default;
+}
+
 /* ---------- Deploy button ---------- */
 .actions {
   display: flex;
@@ -251,6 +423,11 @@ body {
 
 .community-link:hover {
   border-bottom-color: var(--live);
+}
+
+.logout-link {
+  margin-left: 2em;
+  color: var(--dim);
 }
 
 .save-build {
@@ -443,15 +620,61 @@ body {
   overflow-wrap: anywhere;
 }
 
-.build-creator {
-  color: var(--dim);
-  font-family: "Courier New", monospace;
-  font-size: 0.85rem;
+/* ---------- Squad portraits with skill point tags ---------- */
+.squad {
+  display: flex;
+  gap: 0.6rem;
 }
 
-.build-operators {
-  min-height: 2.5em;
-  line-height: 1.5;
+.squad-member {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 3.8rem;
+}
+
+.squad-member img {
+  width: 100%;
+  height: 3.8rem;
+  object-fit: cover;
+  object-position: center top;
+  border: 1px solid #353a43;
+}
+
+.point-tag {
+  background: var(--hazard);
+  color: #111;
+  font-family: "Courier New", monospace;
+  font-size: 0.75rem;
+  font-weight: bold;
+  text-align: center;
+}
+
+/* smaller on the squad screen: tags sit side by side to save height */
+.popular-build .squad {
+  gap: 0.9em;
+}
+
+.popular-build .squad-member {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: flex-start;            /* keeps every tag the same height */
+  gap: 0.2em;
+  width: auto;
+  min-width: 4em;
+  max-width: 8em;
+}
+
+.popular-build .squad-member img {
+  width: 4em;
+  height: 4em;
+  margin: 0 2em;
+}
+
+.popular-build .point-tag {
+  padding: 0 0.3em;
+  font-size: 0.9em;
 }
 
 .build-footer {
@@ -560,15 +783,15 @@ body {
   left: 0;
   right: 0;
   bottom: 0;
-  background-image: repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.35) 0 3px, rgba(255, 255, 255, 0.05) 3px 5px, transparent 5px 54px);
+  background-image: repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.35) 0 calc(3 * var(--u)), rgba(255, 255, 255, 0.05) calc(3 * var(--u)) calc(5 * var(--u)), transparent calc(5 * var(--u)) calc(54 * var(--u)));
 }
 
 .stripe {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 26px;
-  background-image: repeating-linear-gradient(-45deg, var(--hazard) 0 14px, #141414 14px 28px);
+  width: calc(26 * var(--u));
+  background-image: repeating-linear-gradient(-45deg, var(--hazard) 0 calc(14 * var(--u)), #141414 calc(14 * var(--u)) calc(28 * var(--u)));
 }
 
 .door-left  .stripe { right: 0; }
@@ -584,8 +807,8 @@ body {
   color: rgba(0, 0, 0, 0.45);
 }
 
-.door-left  .stencil { right: calc(var(--lock-size) / 2 + 40px); }
-.door-right .stencil { left: calc(var(--lock-size) / 2 + 40px); }
+.door-left  .stencil { right: calc(var(--lock-size) / 2 + 40 * var(--u)); }
+.door-right .stencil { left: calc(var(--lock-size) / 2 + 40 * var(--u)); }
 
 .lock {
   position: absolute;
@@ -594,18 +817,18 @@ body {
   width: var(--lock-size);
   height: var(--lock-size);
   border-radius: 50%;
-  border: 6px solid #1a1c20;
+  border: calc(6 * var(--u)) solid #1a1c20;
   background-image:
     radial-gradient(circle, #1a1c20 0 18%, transparent 19%),
     repeating-conic-gradient(var(--steel-light) 0deg 20deg, var(--steel-dark) 20deg 45deg);
-  box-shadow: 0 0 0 4px var(--hazard), 0 6px 18px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 0 0 calc(4 * var(--u)) var(--hazard), 0 6px 18px rgba(0, 0, 0, 0.6);
 }
 
 .bolt {
   position: absolute;
   left: 50%;
   width: 34%;
-  height: 18px;
+  height: calc(18 * var(--u));
   transform: translateX(-50%);
   background-image: linear-gradient(180deg, var(--steel-light), var(--steel-dark));
   border: 2px solid #15171a;
@@ -619,7 +842,7 @@ body {
   top: 0;
   left: 0;
   right: 0;
-  height: 8px;
+  height: calc(8 * var(--u));
   background: var(--alarm);
   box-shadow: 0 0 18px var(--alarm);
   opacity: 0;
@@ -650,6 +873,7 @@ body {
   border: 1px solid var(--dim);
   color: var(--dim);
   font-family: "Courier New", monospace;
+  font-size: 0.9em;
   letter-spacing: 0.3em;
   cursor: pointer;
   opacity: 0;
@@ -880,10 +1104,13 @@ body {
   visibility: hidden;
 }
 
-/* ZIM's tag mode makes a 1280 x 720 canvas without scaling it, so CSS shrinks it to fit the frame */
+/* ZIM writes its own width and height on the canvas, and they can be wrong after the window
+   is resized. Min and max at 100% keep the canvas the same size as the frame anyway. */
 #battle canvas {
-  width: 100% !important;
-  height: 100% !important;
+  min-width: 100%;
+  max-width: 100%;
+  min-height: 100%;
+  max-height: 100%;
 }
 
 .frame.in-battle #battle  { visibility: visible; }

@@ -13,13 +13,16 @@
         <p class="auth-kicker">HEXTHREAD // COMMUNITY</p>
         <h1>OPERATOR BUILDS</h1>
       </div>
-      <a class="auth-back" href="/">BACK TO DEPLOY HUB</a>
+      <div>
+        <a class="auth-back" href="/">BACK TO DEPLOY HUB</a>
+        <a class="auth-back" href="/logout">LOG OUT</a>
+      </div>
     </header>
     <p id="builds-status" aria-live="polite">Loading builds...</p>
     <section id="build-list" class="build-list" aria-label="Community builds"></section>
   </main>
   <audio id="bgm" src="/assets/audio/Stronghold_Protocol.mp3" loop preload="auto"></audio>
   <script src="/js/auth.js" defer></script>
-  <script src="/js/builds.js" defer></script>
+  <script src="/js/builds.js" type="module"></script>
 </body>
 </html>

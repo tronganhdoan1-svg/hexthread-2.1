@@ -1,3 +1,5 @@
+import {createSquad} from "./portraits.js";
+
 const buildList = document.getElementById("build-list");
 const buildsStatus = document.getElementById("builds-status");
 
@@ -6,18 +8,10 @@ function createBuildCard(build) {
   card.className = "build-card";
 
   const title = document.createElement("h2");
-  title.textContent = build.name;
+  title.textContent = build.creator + "'s squad";
   card.appendChild(title);
 
-  const creator = document.createElement("p");
-  creator.className = "build-creator";
-  creator.textContent = "Created by " + build.creator;
-  card.appendChild(creator);
-
-  const operators = document.createElement("p");
-  operators.className = "build-operators";
-  operators.textContent = build.operators.join(", ");
-  card.appendChild(operators);
+  card.appendChild(createSquad(build.operators, build.points));
 
   const footer = document.createElement("div");
   footer.className = "build-footer";

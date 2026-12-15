@@ -1,5 +1,7 @@
 import "https://zimjs.org/cdn/020/zim";
 import {startStage} from "./stage.js";
+import {getSquadPoints} from "./points.js";
+import {createSquad} from "./portraits.js";
 
 let synth = new Synth();
 if (!synth) synth = new Synth()
@@ -13,14 +15,16 @@ document.querySelector(".begin").addEventListener("click", () => {
 // Card blip
 const cards = document.querySelectorAll(".card");
 const popularBuildOutput = document.getElementById("popular-build-output");
+const popularBuildSquad = document.getElementById("popular-build-squad");
 const buildStatus = document.getElementById("build-status");
 
 async function loadPopularBuild() {
   const response = await fetch("/api/builds/popular");
   const build = await response.json();
   if (response.status === 404) {
-    popularBuildOutput.textContent =
-      "Placeholder build (no saved builds): rubina, lorelei, mitsuzane, sunday.";
+    popularBuildOutput.textContent = "No saved builds yet. Try this squad:";
+    popularBuildSquad.textContent = "";
+    popularBuildSquad.appendChild(createSquad(["rubina", "lorelei", "mitsuzane", "sunday"], {}));
     return;
   }
   if (!response.ok) {
@@ -34,14 +38,12 @@ async function loadPopularBuild() {
     return;
   }
 
-  let operatorNames = "";
-  for (let i = 0; i < build.operators.length; i++) {
-    if (i > 0) operatorNames += ", ";
-    operatorNames += build.operators[i];
-  }
+  let likeLabel = " likes)";
+  if (build.like_count === 1) likeLabel = " like)";
   popularBuildOutput.textContent =
-    build.name + " by " + build.creator + " (" +
-    build.like_count + " likes): " + operatorNames;
+    build.creator + "'s squad (" + build.like_count + likeLabel;
+  popularBuildSquad.textContent = "";      // remove the old portraits first
+  popularBuildSquad.appendChild(createSquad(build.operators, build.points));
 }
 
 // the chosen squad, in card order, e.g. ["rubina", "sunday"]
@@ -75,7 +77,7 @@ async function saveBuild(squad) {
   const response = await fetch("/api/builds", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({name: name, operators: squad})
+    body: JSON.stringify({name: name, operators: squad, points: getSquadPoints(squad)})
   });
   const result = await response.json();
   if (!response.ok) {

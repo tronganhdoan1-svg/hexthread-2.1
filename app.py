@@ -16,6 +16,12 @@ app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
 OPERATORS = ["rubina", "lorelei", "mitsuzane", "sunday", "minami", "orobas"]
 MAX_SQUAD = 4
 
+# skill points: shared by the whole squad
+SKILL_POINTS = 10
+STATS = ["hp", "atk", "def", "spd"]
+# how much one skill point adds to each stat
+STAT_GAINS = {"hp": 10, "atk": 2, "def": 2, "spd": 1}
+
 
 def open_db(dictionary=False):
     conn = mysql.connector.connect(
@@ -34,6 +40,18 @@ def close_db(conn, cursor):
 
 def is_valid_id(value):
     return isinstance(value, int) and not isinstance(value, bool) and value >= 1
+
+
+# points are stored like {"rubina-atk": 3, "rubina-spd": 1}
+def load_points(cursor, build_id):
+    cursor.execute(
+        "SELECT operator, stat, points FROM build_points WHERE build_id = %s",
+        (build_id,)
+    )
+    points = {}
+    for row in cursor.fetchall():
+        points[row["operator"] + "-" + row["stat"]] = row["points"]
+    return points
 
 
 @app.route("/")
@@ -135,6 +153,29 @@ def signin():
     )
 
 
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect("/")
+
+
+@app.route("/api/stats")
+def list_stats():
+    conn, cursor = open_db(dictionary=True)
+    try:
+        cursor.execute("SELECT name, hp, atk, def, spd FROM character_stats")
+        base_stats = {}
+        for row in cursor.fetchall():
+            base_stats[row["name"]] = row
+        return jsonify(
+            skill_points=SKILL_POINTS,
+            gains=STAT_GAINS,
+            base_stats=base_stats
+        )
+    finally:
+        close_db(conn, cursor)
+
+
 @app.route("/api/builds", methods=["POST"])
 def create_build():
     # the user comes from the sign-in session, never from the browser's data
@@ -168,19 +209,38 @@ def create_build():
             return jsonify(error="Each operator can only be picked once"), 400
         checked.append(operator)
 
-    conn, cursor = open_db()
+    # skill points: only counts squad members and real stats, ignores the rest
+    sent_points = data.get("points", {})
+    if not isinstance(sent_points, dict):
+        return jsonify(error="points must be an object"), 400
+    points = {}
+    total = 0
+    for operator in operators:
+        for stat in STATS:
+            key = operator + "-" + stat
+            amount = sent_points.get(key, 0)
+            if not isinstance(amount, int) or amount < 0:
+                return jsonify(error="Points must be whole numbers"), 400
+            if amount > 0:
+                points[key] = amount
+                total += amount
+    if total > SKILL_POINTS:
+        return jsonify(error="Too many skill points spent"), 400
+
+    conn, cursor = open_db(dictionary=True)
     try:
         cursor.execute("SELECT uID FROM users WHERE uID = %s", (uID,))
         if cursor.fetchone() is None:
             return jsonify(error="User not found"), 404
 
-        # the name lists the squad, so the same name means the same squad
+        # the name lists the squad, so same name + same points = same build
         cursor.execute(
-            "SELECT id FROM builds WHERE uID = %s AND name = %s LIMIT 1",
+            "SELECT id FROM builds WHERE uID = %s AND name = %s",
             (uID, name)
         )
-        if cursor.fetchone() is not None:
-            return jsonify(error="You already saved this squad."), 409
+        for build in cursor.fetchall():
+            if load_points(cursor, build["id"]) == points:
+                return jsonify(error="You already saved this build."), 409
 
         cursor.execute(
             "INSERT INTO builds (uID, name) VALUES (%s, %s)",
@@ -193,6 +253,15 @@ def create_build():
                 "VALUES (%s, %s, %s)",
                 (build_id, operator, slot)
             )
+        for operator in operators:
+            for stat in STATS:
+                key = operator + "-" + stat
+                if key in points:
+                    cursor.execute(
+                        "INSERT INTO build_points (build_id, operator, stat, points) "
+                        "VALUES (%s, %s, %s, %s)",
+                        (build_id, operator, stat, points[key])
+                    )
         conn.commit()
         return jsonify(id=build_id), 201
     finally:
@@ -238,6 +307,7 @@ def list_builds():
             for build in builds:
                 build["liked"] = bool(build["liked"])
                 build["operators"] = operators_by_build[build["id"]]
+                build["points"] = load_points(cursor, build["id"])
 
         return jsonify(builds=builds)
     finally:
@@ -305,6 +375,7 @@ def popular_build():
             (build["id"],)
         )
         build["operators"] = [row["operator"] for row in cursor.fetchall()]
+        build["points"] = load_points(cursor, build["id"])
         return jsonify(build)
     finally:
         close_db(conn, cursor)
