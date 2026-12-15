@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Deploy Squad - Microinteraction</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+</head>
+<script src="{{ url_for('static', filename='js/main.js') }}" type="module"></script>
+<body>
+
+  <form class="frame">
+
+    <!-- ===== STATE (hidden checkboxes) ===== -->
+    <input type="checkbox" id="begin" class="hidden">
+    <input type="checkbox" id="op-rubina" class="op hidden" value="rubina">
+    <input type="checkbox" id="op-lorelei" class="op hidden" value="lorelei">
+    <input type="checkbox" id="op-mitsuzane" class="op hidden" value="mitsuzane">
+    <input type="checkbox" id="op-sunday" class="op hidden" value="sunday">
+    <input type="checkbox" id="op-minami" class="op hidden" value="minami">
+    <input type="checkbox" id="op-orobas" class="op hidden" value="orobas">
+    <input type="checkbox" id="deploy" class="hidden">
+
+    <!-- ===== SQUAD SELECT SCREEN (behind the doors) ===== -->
+    <section class="select">
+      <header class="select-header">
+        <div>
+          <p class="sub">SIMULATION 01 // PREPARATION</p>
+          <h2>ASSEMBLE SQUAD</h2>
+        </div>
+        <p class="hint">SELECT OPERATORS</p>
+      </header>
+
+      <div class="cards">
+        <label for="op-rubina" class="card card-rubina">
+          <span class="portrait"></span>
+          <span class="tag">IN SQUAD</span>
+          <span class="info"><span class="name">RUBINA</span><span class="role">DEFENDER</span></span>
+        </label>
+        <label for="op-lorelei" class="card card-lorelei">
+          <span class="portrait"></span>
+          <span class="tag">IN SQUAD</span>
+          <span class="info"><span class="name">LORELEI</span><span class="role">VANGUARD</span></span>
+        </label>
+        <label for="op-mitsuzane" class="card card-mitsuzane">
+          <span class="portrait"></span>
+          <span class="tag">IN SQUAD</span>
+          <span class="info"><span class="name">MITSUZANE</span><span class="role">SNIPER</span></span>
+        </label>
+        <label for="op-sunday" class="card card-sunday">
+          <span class="portrait"></span>
+          <span class="tag">IN SQUAD</span>
+          <span class="info"><span class="name">SUNDAY</span><span class="role">CASTER</span></span>
+        </label>
+        <label for="op-minami" class="card card-minami">
+          <span class="portrait"></span>
+          <span class="tag">IN SQUAD</span>
+          <span class="info"><span class="name">MINAMI</span><span class="role">MEDIC</span></span>
+        </label>
+        <label for="op-orobas" class="card card-orobas">
+          <span class="portrait"></span>
+          <span class="tag">IN SQUAD</span>
+          <span class="info"><span class="name">OROBAS</span><span class="role">SPECIALIST</span></span>
+        </label>
+      </div>
+
+      <div class="actions">
+        <span class="glint"></span>
+        <a href="{{ url_for('signup') }}" class="community-link">SEE WHAT OTHERS BUILT.</a>
+        <label for="deploy" class="deploy">
+          <span class="glint"></span>
+          <span class="deploy-text">DEPLOY</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- ===== BATTLE STAGE (ZIM canvas, built by js/stage.js after Deploy) ===== -->
+    <div id="battle"></div>
+
+    <!-- ===== DOORS ===== -->
+    <div class="door door-left">
+      <span class="ribs"></span>
+      <span class="stripe"></span>
+      <span class="stencil">SIM-01</span>
+    </div>
+    <div class="door door-right">
+      <span class="ribs"></span>
+      <span class="stripe"></span>
+      <span class="stencil">STANDBY</span>
+    </div>
+    <div class="bolt bolt-top"></div>
+    <div class="bolt bolt-bottom"></div>
+    <div class="lock"></div>
+    <div class="beacon"></div>
+
+    <p class="status">SQUAD DEPLOYED</p>
+    <button type="reset" class="restart">RESTART</button>
+
+    <!-- ===== START SCREEN ===== -->
+    <div class="start">
+      <p class="start-label">TACTICAL TRAINING SYSTEM</p>
+      <label for="begin" class="begin">BEGIN SIMULATION</label>
+    </div>
+
+  </form>
+
+  <audio id="bgm" src="assets/audio/Stronghold_Protocol.mp3" loop></audio>
+  <!-- put your battle track in assets/audio/ and match the name here -->
+  <audio id="battle-bgm" src="assets/audio/battle.mp3" loop></audio>
+</body>
+</html>

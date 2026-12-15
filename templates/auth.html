@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ title }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+</head>
+<body class="auth-page">
+  <main class="auth-card">
+    <p class="auth-kicker">HEXTHREAD // DEPLOY HUB</p>
+    <h1>{{ title }}</h1>
+
+    {% if message %}
+      <p class="auth-message">{{ message }}</p>
+    {% endif %}
+
+    <form action="{{ action }}" method="POST" class="auth-form">
+      <label for="username">USERNAME</label>
+      <input id="username" name="username" type="text" autocomplete="username" required>
+
+      <label for="password">PASSWORD</label>
+      <input id="password" name="password" type="password" autocomplete="{{ autocomplete }}" required>
+
+      <button type="submit">{{ button }}</button>
+    </form>
+
+    <div class="auth-switch">
+      {% if mode == "signup" %}
+        <span>Already have an account?</span>
+        <a href="{{ url_for('signin') }}">Sign in</a>
+      {% else %}
+        <span>New to the hub?</span>
+        <a href="{{ url_for('signup') }}">Create an account</a>
+      {% endif %}
+    </div>
+    <a class="auth-back" href="{{ url_for('index') }}">BACK TO DEPLOY HUB</a>
+  </main>
+</body>
+</html>

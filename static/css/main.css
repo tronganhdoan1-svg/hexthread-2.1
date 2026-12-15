@@ -1,0 +1,757 @@
+/* =========================================================
+   VARIABLES
+   ========================================================= */
+:root {
+  --bg: #0b0c0e;
+  --steel-dark: #2e3238;
+  --steel: #4b5058;
+  --steel-light: #6a7079;
+  --hazard: #f2b705;
+  --alarm: #ff3b30;
+  --live: #22d3ee;
+  --ok: #3ee07a;
+  --text: #e6e6e6;
+  --dim: #8a8f99;
+  --lock-size: 110px;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Arial, sans-serif;
+}
+
+.hidden {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* =========================================================
+   FRAME (the "game screen")
+   ========================================================= */
+.frame {
+  position: relative;
+  width: min(94vw, 960px);
+  height: min(53vw, 540px);
+  overflow: hidden;
+  border: 2px solid #22252a;
+  font-size: clamp(9px, 1.4vw, 15px);
+}
+
+/* =========================================================
+   SQUAD SELECT SCREEN
+   ========================================================= */
+.select {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 2em 2.4em;
+  /* GRADIENTS: grid lines + glow */
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 32px),
+    radial-gradient(circle at 50% 40%, #1b232b, #0d1115 75%);
+}
+
+.select-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding-bottom: 0.6em;
+  border-bottom: 1px solid #2c3138;
+}
+
+.select-header h2 {
+  font-size: 1.8em;
+  letter-spacing: 0.25em;
+}
+
+.sub,
+.hint {
+  font-family: "Courier New", monospace;
+  font-size: 0.8em;
+  letter-spacing: 0.3em;
+  color: var(--dim);
+}
+
+.hint {
+  color: var(--live);
+}
+
+/* ---------- Operator cards ---------- */
+.cards {
+  display: flex;
+  gap: 1em;
+}
+
+.card {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  cursor: pointer;
+  background: #15181d;
+  border: 2px solid #2a2e35;
+  border-radius: 4px;
+  transition: transform 0.15s ease, filter 0.2s ease, border-color 0.2s ease;
+}
+
+.card:hover {
+  transform: translateY(-4px);          /* TRANSFORM */
+  filter: brightness(1.15);             /* FILTER */
+}
+
+.portrait {
+  height: 14em;
+  background-color: #111318;
+  background-size: cover;
+  background-position: center top;
+}
+
+.card-rubina  { --i: 0; }
+.card-lorelei { --i: 1; }
+.card-mitsuzane  { --i: 2; }
+.card-sunday  { --i: 3; }
+.card-minami { --i: 4; }
+.card-orobas   { --i: 5; }
+
+
+.card-rubina  .portrait { background-image: url(../assets/portraits/rubina.png); }
+.card-lorelei .portrait { background-image: url(../assets/portraits/lorelei.png); }
+.card-mitsuzane  .portrait { background-image: url(../assets/portraits/mitsuzane.png); }
+.card-sunday  .portrait { background-image: url(../assets/portraits/sunday.png); }
+.card-minami .portrait { background-image: url(../assets/portraits/minami.png); }
+.card-orobas   .portrait { background-image: url(../assets/portraits/orobas.png); }
+
+.info {
+  display: flex;
+  flex-direction: column;
+  padding: 0.5em 0.6em 0.6em;
+  border-top: 3px solid var(--dim);
+}
+
+.card-rubina  .info { border-top-color: #ec5d9a; }
+.card-lorelei .info { border-top-color: #e6c79c; }
+.card-mitsuzane  .info { border-top-color: #8fb7d0; }
+.card-sunday  .info { border-top-color: #5b7cf0; }
+.card-minami .info { border-top-color: #f29d4b; }
+.card-orobas   .info { border-top-color: #b8323a; }
+
+.name {
+  font-weight: bold;
+  letter-spacing: 0.12em;
+}
+
+.role {
+  font-size: 0.7em;
+  letter-spacing: 0.25em;
+  color: var(--dim);
+}
+
+.tag {
+  position: absolute;
+  top: 0.6em;
+  left: 0;
+  padding: 0.2em 0.6em;
+  background: var(--live);
+  color: #071014;
+  font-family: "Courier New", monospace;
+  font-size: 0.7em;
+  font-weight: bold;
+  letter-spacing: 0.2em;
+  transform: translateX(-110%);         /* hidden off to the left */
+  transition: transform 0.25s ease-out;
+}
+
+/* Cards fade + slide in one by one as the doors open */
+#begin:checked ~ .select .card {
+  animation: card-in 0.5s ease-out calc(1.3s + var(--i) * 0.12s) both;
+}
+
+/* ---------- RULE: a checked operator is "in squad" ---------- */
+#op-rubina:checked  ~ .select .card-rubina,
+#op-lorelei:checked ~ .select .card-lorelei,
+#op-mitsuzane:checked  ~ .select .card-mitsuzane,
+#op-sunday:checked  ~ .select .card-sunday,
+#op-minami:checked ~ .select .card-minami,
+#op-orobas:checked   ~ .select .card-orobas {
+  border-color: var(--live);
+  animation: 
+    card-in 0.5s ease-out calc(1.3s + var(--i) * 0.12s) both,
+    pick 0.4s ease-out;
+}
+
+#op-rubina:checked  ~ .select .card-rubina  .tag,
+#op-lorelei:checked ~ .select .card-lorelei .tag,
+#op-mitsuzane:checked  ~ .select .card-mitsuzane  .tag,
+#op-sunday:checked  ~ .select .card-sunday  .tag,
+#op-minami:checked ~ .select .card-minami .tag,
+#op-orobas:checked   ~ .select .card-orobas   .tag {
+  transform: translateX(0);
+}
+
+/* ---------- Deploy button ---------- */
+.actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.community-link {
+  color: var(--live);
+  font-family: "Courier New", monospace;
+  font-size: 0.9em;
+  font-weight: bold;
+  letter-spacing: 0.18em;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+
+.community-link:hover {
+  border-bottom-color: var(--live);
+}
+
+/* =========================================================
+   AUTH SCREEN
+   ========================================================= */
+.auth-page {
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 32px),
+    radial-gradient(circle at 50% 40%, #1b232b, #0d1115 75%);
+}
+
+.auth-card {
+  width: min(90vw, 420px);
+  padding: 2.2em;
+  background: #15181d;
+  border: 1px solid #353a43;
+  border-top: 4px solid var(--live);
+}
+
+.auth-kicker {
+  color: var(--dim);
+  font-family: "Courier New", monospace;
+  font-size: 0.75em;
+  letter-spacing: 0.25em;
+}
+
+.auth-card h1 {
+  margin: 0.35em 0 0.8em;
+  letter-spacing: 0.12em;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55em;
+}
+
+.auth-form label {
+  color: var(--dim);
+  font-family: "Courier New", monospace;
+  font-size: 0.75em;
+  letter-spacing: 0.15em;
+}
+
+.auth-form input {
+  width: 100%;
+  margin-bottom: 0.7em;
+  padding: 0.8em;
+  background: #0d1115;
+  border: 1px solid #454b55;
+  color: var(--text);
+  font: 1em Arial, sans-serif;
+}
+
+.auth-form input:focus {
+  outline: 1px solid var(--live);
+  border-color: var(--live);
+}
+
+.auth-form button {
+  margin-top: 0.4em;
+  padding: 0.9em;
+  border: 0;
+  background: var(--hazard);
+  color: #111;
+  font-family: "Courier New", monospace;
+  font-weight: bold;
+  letter-spacing: 0.18em;
+  cursor: pointer;
+}
+
+.auth-message {
+  margin-bottom: 1em;
+  padding: 0.7em;
+  border-left: 3px solid var(--live);
+  background: rgba(34, 211, 238, 0.08);
+  color: var(--text);
+}
+
+.auth-switch {
+  display: flex;
+  justify-content: center;
+  gap: 0.5em;
+  margin-top: 1.5em;
+  padding-top: 1.2em;
+  border-top: 1px solid #353a43;
+  color: var(--dim);
+}
+
+.auth-switch a {
+  color: var(--live);
+  font-weight: bold;
+  text-decoration: none;
+}
+
+.auth-back {
+  display: block;
+  margin-top: 1.2em;
+  padding: 0.75em;
+  border: 1px solid #454b55;
+  color: var(--dim);
+  font-family: "Courier New", monospace;
+  font-size: 0.8em;
+  letter-spacing: 0.16em;
+  text-align: center;
+  text-decoration: none;
+}
+
+.auth-back:hover {
+  border-color: var(--live);
+  color: var(--live);
+}
+
+.deploy {
+  display: inline-block;
+  padding: 0.8em 3em;
+  font-size: 1.3em;
+  font-weight: bold;
+  letter-spacing: 0.3em;
+  color: #111;
+  cursor: pointer;
+  background-color: var(--hazard);
+  position: relative;
+  overflow: hidden;
+  transform: skewX(-14deg);             /* slanted, tactical look */
+  /* RULE: disabled until at least one operator is picked */
+  opacity: 0.4;
+  filter: grayscale(1);
+  pointer-events: none;
+  transition: opacity 0.3s ease, filter 0.3s ease, transform 0.15s ease;
+  
+}
+
+.deploy-text {
+  position: relative;    /* sits above the wave */
+  display: inline-block;
+  transform: skewX(14deg);
+}
+
+.glint {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;                                  
+  background-image: linear-gradient(90deg,
+    transparent 0%,                           
+    rgba(255, 255, 255, 0.12) 35%,
+    rgba(255, 255, 255, 0.45) 72%,             
+    rgba(255, 255, 255, 0.45) 100%);          
+  opacity: 0;
+  transform: translateX(-100%);
+}
+
+/* Any operator checked -> Deploy becomes active */
+.op:checked ~ .select .deploy .glint {
+  animation: glint-wave 4s ease-in-out infinite;
+}
+
+.op:checked ~ .select .deploy:hover {
+  transform: skewX(-14deg) translateX(4px);
+  filter: brightness(1.15);
+}
+
+.op:checked ~ .select .deploy {
+  opacity: 1;
+  filter: none;
+  pointer-events: auto;
+}
+
+/* =========================================================
+   DOORS
+   ========================================================= */
+.door {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background-image: linear-gradient(90deg, var(--steel-dark), var(--steel) 45%, var(--steel-light) 55%, var(--steel-dark));
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.6);
+}
+
+/* Start state: doors are SHUT */
+.door-left  { left: 0;  transform: translateX(0); }
+.door-right { right: 0; transform: translateX(0); }
+
+.ribs {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image: repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.35) 0 3px, rgba(255, 255, 255, 0.05) 3px 5px, transparent 5px 54px);
+}
+
+.stripe {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 26px;
+  background-image: repeating-linear-gradient(-45deg, var(--hazard) 0 14px, #141414 14px 28px);
+}
+
+.door-left  .stripe { right: 0; }
+.door-right .stripe { left: 0; }
+
+.stencil {
+  position: absolute;
+  top: 45%;
+  font-family: "Courier New", monospace;
+  font-size: 2.4em;
+  font-weight: bold;
+  letter-spacing: 0.25em;
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.door-left  .stencil { right: calc(var(--lock-size) / 2 + 40px); }
+.door-right .stencil { left: calc(var(--lock-size) / 2 + 40px); }
+
+.lock {
+  position: absolute;
+  top: calc(50% - var(--lock-size) / 2);
+  left: calc(50% - var(--lock-size) / 2);
+  width: var(--lock-size);
+  height: var(--lock-size);
+  border-radius: 50%;
+  border: 6px solid #1a1c20;
+  background-image:
+    radial-gradient(circle, #1a1c20 0 18%, transparent 19%),
+    repeating-conic-gradient(var(--steel-light) 0deg 20deg, var(--steel-dark) 20deg 45deg);
+  box-shadow: 0 0 0 4px var(--hazard), 0 6px 18px rgba(0, 0, 0, 0.6);
+}
+
+.bolt {
+  position: absolute;
+  left: 50%;
+  width: 34%;
+  height: 18px;
+  transform: translateX(-50%);
+  background-image: linear-gradient(180deg, var(--steel-light), var(--steel-dark));
+  border: 2px solid #15171a;
+}
+
+.bolt-top    { top: 22%; }
+.bolt-bottom { bottom: 22%; }
+
+.beacon {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 8px;
+  background: var(--alarm);
+  box-shadow: 0 0 18px var(--alarm);
+  opacity: 0;
+}
+
+.status {
+  position: absolute;
+  bottom: 11%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.3em 0.9em;
+  background: rgba(0, 0, 0, 0.65);
+  border-left: 4px solid var(--ok);
+  color: var(--ok);
+  font-family: "Courier New", monospace;
+  letter-spacing: 0.3em;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.restart {
+  position: absolute;
+  bottom: 3%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.4em 1.6em;
+  background: transparent;
+  border: 1px solid var(--dim);
+  color: var(--dim);
+  font-family: "Courier New", monospace;
+  letter-spacing: 0.3em;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.restart:hover {
+  color: var(--text);
+  border-color: var(--text);
+}
+
+/* =========================================================
+   START SCREEN
+   ========================================================= */
+.start {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 2em;
+  background-image:
+    repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0 2px, transparent 2px 4px),
+    radial-gradient(circle, rgba(10, 12, 15, 0.55), rgba(5, 6, 8, 0.92));
+}
+
+.start-label {
+  font-family: "Courier New", monospace;
+  letter-spacing: 0.5em;
+  color: var(--dim);
+}
+
+.begin {
+  padding: 1em 3em;
+  font-family: "Courier New", monospace;
+  font-size: 1.3em;
+  font-weight: bold;
+  letter-spacing: 0.35em;
+  color: var(--live);
+  background: rgba(34, 211, 238, 0.06);
+  border: 2px solid var(--live);
+  cursor: pointer;
+  animation: breathe 2.4s ease-in-out infinite;
+}
+
+.begin:hover {
+  background: rgba(34, 211, 238, 0.16);
+}
+
+/* =========================================================
+   STEP 1: BEGIN SIMULATION  ->  doors open
+   ========================================================= */
+#begin:checked ~ .start       { animation: start-out 0.5s ease-in forwards; }
+#begin:checked ~ .lock        { animation: lock-out 0.35s ease-in 0.5s both; }
+#begin:checked ~ .bolt        { animation: bolt-out 0.2s ease-in 0.75s both; }
+#begin:checked ~ .door-left   { animation: open-left 0.9s ease-in-out 0.95s both; }
+#begin:checked ~ .door-right  { animation: open-right 0.9s ease-in-out 0.95s both; }
+#begin:checked ~ .beacon      { animation: blink 0.9s linear 0.8s; }
+
+/* =========================================================
+   STEP 2: DEPLOY  ->  doors slam shut
+   (written after Step 1 so these rules win)
+   ========================================================= */
+#deploy:checked ~ .select .deploy { animation: deploy-pop 0.4s ease-out; }
+
+#deploy:checked ~ .door-left {
+  animation:
+    slam-left 0.9s ease-in forwards,
+    impact 0.35s ease-out 0.62s,
+    shake 0.45s linear 0.62s;
+}
+#deploy:checked ~ .door-right {
+  animation:
+    slam-right 0.9s ease-in forwards,
+    impact 0.35s ease-out 0.62s,
+    shake 0.45s linear 0.62s;
+}
+#deploy:checked ~ .bolt    { animation: bolt-in 0.25s ease-out 0.85s both, shake 0.45s linear 0.62s; }
+#deploy:checked ~ .lock    { animation: lock-in 0.55s ease-out 0.95s both; }
+#deploy:checked ~ .beacon  { animation: blink 0.9s linear; }
+#deploy:checked ~ .status  { animation: fade-in 0.3s ease-out 1.4s forwards; }
+#deploy:checked ~ .restart {
+  pointer-events: auto;
+  animation: fade-in 0.3s ease-out 1.8s forwards;
+}
+
+/* =========================================================
+   KEYFRAMES (Animations)
+   ========================================================= */
+
+/* Start screen glitches and collapses like an old monitor */
+@keyframes start-out {
+  0%   { opacity: 1;   filter: none;              transform: translateX(0) scaleY(1); }
+  20%  { opacity: 0.4; filter: hue-rotate(90deg); transform: translateX(-6px) scaleY(1); }
+  40%  { opacity: 1;   filter: none;              transform: translateX(4px) scaleY(1); }
+  60%  { opacity: 0.3; filter: brightness(2);     transform: translateX(0) scaleY(0.6); }
+  80%  { opacity: 0.6;                            transform: translateX(0) scaleY(0.05); }
+  100% { opacity: 0;                              transform: translateX(0) scaleY(0); visibility: hidden; }
+}
+
+/* Doors: small unlatch jolt, pause, heavy slide open */
+@keyframes open-left {
+  0%   { transform: translateX(0); }
+  12%  { transform: translateX(-2%); }
+  30%  { transform: translateX(-2%); }
+  100% { transform: translateX(-101%); }
+}
+@keyframes open-right {
+  0%   { transform: translateX(0); }
+  12%  { transform: translateX(2%); }
+  30%  { transform: translateX(2%); }
+  100% { transform: translateX(101%); }
+}
+
+/* Doors: slam shut, overshoot, bounce, settle */
+@keyframes slam-left {
+  0%   { transform: translateX(-101%); }
+  70%  { transform: translateX(1.5%); }
+  80%  { transform: translateX(-1%); }
+  90%  { transform: translateX(0.4%); }
+  100% { transform: translateX(0); }
+}
+@keyframes slam-right {
+  0%   { transform: translateX(101%); }
+  70%  { transform: translateX(-1.5%); }
+  80%  { transform: translateX(1%); }
+  90%  { transform: translateX(-0.4%); }
+  100% { transform: translateX(0); }
+}
+
+/* Flash of light when the doors hit (FILTER) */
+@keyframes impact {
+  0%   { filter: brightness(1); }
+  25%  { filter: brightness(1.7) contrast(1.2); }
+  100% { filter: brightness(1); }
+}
+
+/* Screen shake (uses margin so it doesn't fight the transform) */
+@keyframes shake {
+  0%   { margin-top: 0;    margin-left: 0; }
+  15%  { margin-top: 3px;  margin-left: -6px; }
+  30%  { margin-top: -3px; margin-left: 5px; }
+  45%  { margin-top: 2px;  margin-left: -4px; }
+  60%  { margin-top: -1px; margin-left: 3px; }
+  80%  { margin-top: 1px;  margin-left: -1px; }
+  100% { margin-top: 0;    margin-left: 0; }
+}
+
+@keyframes bolt-in  { 0% { width: 0; opacity: 0; }   100% { width: 34%; opacity: 1; } }
+@keyframes bolt-out { 0% { width: 34%; opacity: 1; } 100% { width: 0; opacity: 0; } }
+
+/* Lock wheel spins in and clunks into place */
+@keyframes lock-in {
+  0%   { opacity: 0; transform: scale(0) rotate(-120deg); }
+  60%  { opacity: 1; transform: scale(1.12) rotate(15deg); }
+  80%  { opacity: 1; transform: scale(0.96) rotate(-5deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+@keyframes lock-out {
+  0%   { opacity: 1; transform: scale(1) rotate(0deg); }
+  30%  { opacity: 1; transform: scale(1.08) rotate(20deg); }
+  100% { opacity: 0; transform: scale(0) rotate(-120deg); }
+}
+
+@keyframes blink {
+  0%   { opacity: 0; }
+  25%  { opacity: 1; }
+  50%  { opacity: 0.2; }
+  75%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes fade-in {
+  0%   { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+/* Card squish-and-pop when picked */
+@keyframes pick {
+  0%   { transform: scale(1); }
+  35%  { transform: scale(0.93); }
+  70%  { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}
+
+/* Gradient sliding across the Deploy button */
+@keyframes glint-wave {
+  0%   { opacity: 1; transform: translateX(-100%); }
+  70%  { opacity: 1; transform: translateX(150%); }
+  85%  { opacity: 0; transform: translateX(150%); }
+  100% { opacity: 0; transform: translateX(-100%); }
+}
+
+/* Deploy button pops when pressed */
+@keyframes deploy-pop {
+  0%   { transform: skewX(-14deg) scale(1); }
+  35%  { transform: skewX(-14deg) scale(0.9); }
+  70%  { transform: skewX(-14deg) scale(1.08); }
+  100% { transform: skewX(-14deg) scale(1); }
+}
+
+/* Glow pulse on the Begin button */
+@keyframes breathe {
+  0%   { box-shadow: 0 0 0 transparent; }
+  50%  { box-shadow: 0 0 22px rgba(34, 211, 238, 0.45); }
+  100% { box-shadow: 0 0 0 transparent; }
+}
+
+/* Rise up, settle */
+@keyframes card-in {
+  0%   { opacity: 0; top: 60px; }
+  100% { opacity: 1; top: 0; }
+}
+/* =========================================================
+   BATTLE STAGE (ZIM canvas behind the doors)
+   main.js adds .in-battle to the form once the stage is built
+   ========================================================= */
+#battle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  visibility: hidden;
+}
+
+/* ZIM's tag mode makes a 1280 x 720 canvas without scaling it, so CSS shrinks it to fit the frame */
+#battle canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.frame.in-battle #battle  { visibility: visible; }
+.frame.in-battle .select  { visibility: hidden; }
+.frame.in-battle .status  { display: none; }
+
+/* doors open again on the stage (more specific than the #deploy:checked rules, so these win) */
+form.in-battle #deploy:checked ~ .lock       { animation: lock-out 0.35s ease-in both; }
+form.in-battle #deploy:checked ~ .bolt       { animation: bolt-out 0.2s ease-in 0.25s both; }
+form.in-battle #deploy:checked ~ .door-left  { animation: open-left 0.9s ease-in-out 0.45s both; }
+form.in-battle #deploy:checked ~ .door-right { animation: open-right 0.9s ease-in-out 0.45s both; }
+form.in-battle #deploy:checked ~ .beacon     { animation: blink 0.9s linear 0.3s; }

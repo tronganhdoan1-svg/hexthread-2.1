@@ -1,0 +1,280 @@
+import os
+
+import mysql.connector
+from dotenv import load_dotenv
+from flask import Flask, jsonify, render_template, request
+
+load_dotenv()
+
+# Serve the game's assets from their existing root-relative URLs.
+app = Flask(__name__, static_folder="static", static_url_path="")
+
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+
+@app.route("/signup", methods=["GET", "POST"])
+def signup():
+    message = None
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        if not username:
+            message = "Username is required."
+        elif not password:
+            message = "Password is required."
+        else:
+            conn = mysql.connector.connect(
+                host=os.getenv("MYSQL_HOST"),
+                user=os.getenv("MYSQL_USER"),
+                password=os.getenv("MYSQL_PASSWORD"),
+                database=os.getenv("MYSQL_DB")
+            )
+            cursor = conn.cursor(dictionary=True)
+            try:
+                cursor.execute(
+                    "SELECT uID FROM users WHERE username = %s",
+                    (username,)
+                )
+                if cursor.fetchone() is not None:
+                    message = "That username is already in use."
+                else:
+                    cursor.execute(
+                        "INSERT INTO users (username, password) VALUES (%s, %s)",
+                        (username, password)
+                    )
+                    conn.commit()
+                    message = "Account created. You can now sign in."
+            finally:
+                cursor.close()
+                conn.close()
+
+    return render_template(
+        "auth.html",
+        mode="signup",
+        title="CREATE ACCOUNT",
+        button="SIGN UP",
+        action="/signup",
+        autocomplete="new-password",
+        message=message
+    )
+
+
+@app.route("/signin", methods=["GET", "POST"])
+def signin():
+    message = None
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        if not username or not password:
+            message = "Username and password are required."
+        else:
+            conn = mysql.connector.connect(
+                host=os.getenv("MYSQL_HOST"),
+                user=os.getenv("MYSQL_USER"),
+                password=os.getenv("MYSQL_PASSWORD"),
+                database=os.getenv("MYSQL_DB")
+            )
+            cursor = conn.cursor(dictionary=True)
+            try:
+                cursor.execute(
+                    "SELECT uID, username, highest_level "
+                    "FROM users WHERE username = %s AND password = %s",
+                    (username, password)
+                )
+                user = cursor.fetchone()
+                if user is None:
+                    message = "The username or password is incorrect."
+                else:
+                    message = "Signed in as " + user["username"] + "."
+            finally:
+                cursor.close()
+                conn.close()
+
+    return render_template(
+        "auth.html",
+        mode="signin",
+        title="SIGN IN",
+        button="SIGN IN",
+        action="/signin",
+        autocomplete="current-password",
+        message=message
+    )
+
+
+@app.route("/api/users", methods=["POST"])
+def create_user():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Expected a JSON object"), 400
+
+    username = data.get("username")
+    password = data.get("password")
+    if not isinstance(username, str) or not username.strip():
+        return jsonify(error="username is required"), 400
+    if not isinstance(password, str) or not password:
+        return jsonify(error="password is required"), 400
+    username = username.strip()
+
+    conn = mysql.connector.connect(
+        host=os.getenv("MYSQL_HOST"),
+        user=os.getenv("MYSQL_USER"),
+        password=os.getenv("MYSQL_PASSWORD"),
+        database=os.getenv("MYSQL_DB")
+    )
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            "SELECT uID, username, highest_level FROM users WHERE username = %s",
+            (username,)
+        )
+        user = cursor.fetchone()
+        if user:
+            return jsonify(user), 200
+
+        cursor.execute(
+            "INSERT INTO users (username, password) VALUES (%s, %s)",
+            (username, password)
+        )
+        conn.commit()
+        return jsonify(uID=cursor.lastrowid, username=username, highest_level=0), 201
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.route("/api/builds", methods=["POST"])
+def create_build():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Expected a JSON object"), 400
+
+    uID = data.get("uID", data.get("user_id"))
+    name = data.get("name")
+    operators = data.get("operators")
+    if not isinstance(uID, int) or isinstance(uID, bool) or uID < 1:
+        return jsonify(error="A valid uID is required"), 400
+    if not isinstance(name, str) or not name.strip():
+        return jsonify(error="name is required"), 400
+    if not isinstance(operators, list) or any(
+        not isinstance(operator, str) or not operator.strip()
+        for operator in operators
+    ):
+        return jsonify(error="operators must be a list of non-empty names"), 400
+
+    name = name.strip()
+    operators = [operator.strip() for operator in operators]
+
+    conn = mysql.connector.connect(
+        host=os.getenv("MYSQL_HOST"),
+        user=os.getenv("MYSQL_USER"),
+        password=os.getenv("MYSQL_PASSWORD"),
+        database=os.getenv("MYSQL_DB")
+    )
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT uID FROM users WHERE uID = %s", (uID,))
+        if cursor.fetchone() is None:
+            return jsonify(error="User not found"), 404
+
+        cursor.execute(
+            "INSERT INTO builds (uID, name) VALUES (%s, %s)",
+            (uID, name)
+        )
+        build_id = cursor.lastrowid
+        for slot, operator in enumerate(operators):
+            cursor.execute(
+                "INSERT INTO build_operators (build_id, operator, slot) "
+                "VALUES (%s, %s, %s)",
+                (build_id, operator, slot)
+            )
+        conn.commit()
+        return jsonify(id=build_id), 201
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.route("/api/builds/<build_id>/like", methods=["POST"])
+def like_build(build_id):
+    if not build_id.isdigit() or int(build_id) < 1:
+        return jsonify(error="Invalid build id"), 400
+    build_id = int(build_id)
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Expected a JSON object"), 400
+    uID = data.get("uID", data.get("user_id"))
+    if not isinstance(uID, int) or isinstance(uID, bool) or uID < 1:
+        return jsonify(error="A valid uID is required"), 400
+
+    conn = mysql.connector.connect(
+        host=os.getenv("MYSQL_HOST"),
+        user=os.getenv("MYSQL_USER"),
+        password=os.getenv("MYSQL_PASSWORD"),
+        database=os.getenv("MYSQL_DB")
+    )
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT id FROM builds WHERE id = %s", (build_id,))
+        if cursor.fetchone() is None:
+            return jsonify(error="Build not found"), 404
+
+        cursor.execute("SELECT uID FROM users WHERE uID = %s", (uID,))
+        if cursor.fetchone() is None:
+            return jsonify(error="User not found"), 404
+
+        cursor.execute(
+            "SELECT uID FROM likes WHERE uID = %s AND build_id = %s",
+            (uID, build_id)
+        )
+        if cursor.fetchone() is not None:
+            return jsonify(error="User has already liked this build"), 409
+
+        cursor.execute(
+            "INSERT INTO likes (uID, build_id) VALUES (%s, %s)",
+            (uID, build_id)
+        )
+        conn.commit()
+        return jsonify(message="Build liked"), 201
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.route("/api/builds/popular")
+def popular_build():
+    conn = mysql.connector.connect(
+        host=os.getenv("MYSQL_HOST"),
+        user=os.getenv("MYSQL_USER"),
+        password=os.getenv("MYSQL_PASSWORD"),
+        database=os.getenv("MYSQL_DB")
+    )
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute("""
+            SELECT builds.id, builds.name, users.username AS creator,
+                   COUNT(likes.uID) AS like_count
+            FROM builds
+            JOIN users ON builds.uID = users.uID
+            LEFT JOIN likes ON builds.id = likes.build_id
+            GROUP BY builds.id, builds.name, users.username
+            ORDER BY like_count DESC, builds.id ASC
+            LIMIT 1
+        """)
+        build = cursor.fetchone()
+        if build is None:
+            return jsonify(error="No builds found"), 404
+
+        cursor.execute(
+            "SELECT operator FROM build_operators "
+            "WHERE build_id = %s ORDER BY slot",
+            (build["id"],)
+        )
+        build["operators"] = [row["operator"] for row in cursor.fetchall()]
+        return jsonify(build)
+    finally:
+        cursor.close()
+        conn.close()

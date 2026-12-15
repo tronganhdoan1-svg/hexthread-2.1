@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 500" width="300" height="500">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e05d5d" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#111318"/>
+    </linearGradient>
+    <pattern id="st" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="6" height="14" fill="#fff" fill-opacity=".05"/>
+    </pattern>
+  </defs>
+  <rect width="300" height="500" fill="url(#bg)"/>
+  <rect width="300" height="500" fill="url(#st)"/>
+  <text x="292" y="490" text-anchor="end" font-family="Arial, sans-serif" font-weight="900" font-size="200" fill="#fff" fill-opacity=".08">B</text>
+  <text x="16" y="34" font-family="Consolas, monospace" font-size="14" letter-spacing="3" fill="#fff" fill-opacity=".6">VANGUARD</text>
+  <text x="16" y="52" font-family="Consolas, monospace" font-size="10" letter-spacing="3" fill="#fff" fill-opacity=".35">PLACEHOLDER</text>
+
+  <!-- figure -->
+  <g fill="#0c0d10">
+    <circle cx="150" cy="165" r="38"/>
+    <rect x="140" y="198" width="20" height="18"/>
+    <path d="M110 214 L190 214 L200 330 L100 330 Z"/>
+    <path d="M100 330 L200 330 L216 402 L84 402 Z"/>
+    <rect x="115" y="400" width="26" height="82"/>
+    <rect x="159" y="400" width="26" height="82"/>
+    <path d="M110 220 L88 228 L72 312 L88 316 L104 250 Z"/>
+    <path d="M190 220 L212 228 L228 300 L212 304 L196 250 Z"/>
+  </g>
+  <rect x="133" y="160" width="11" height="4" fill="#e05d5d"/>
+  <rect x="156" y="160" width="11" height="4" fill="#e05d5d"/>
+  <rect x="110" y="214" width="80" height="6" fill="#e05d5d" fill-opacity=".8"/>
+
+  <!-- role prop -->
+  <line x1="218" y1="100" x2="218" y2="485" stroke="#0c0d10" stroke-width="8"/>
+    <polygon points="218,80 228,104 208,104" fill="#e05d5d"/>
+    <polygon points="222,112 288,134 222,160" fill="#e05d5d" fill-opacity=".9"/>
+</svg>
