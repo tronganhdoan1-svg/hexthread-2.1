@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Browse and like the squads that other Hexthread players have saved.">
   <title>Community Builds - Hexthread</title>
   <link rel="stylesheet" href="/css/main.css">
 </head>
@@ -12,6 +13,9 @@
       <div>
         <p class="auth-kicker">HEXTHREAD // COMMUNITY</p>
         <h1>OPERATOR BUILDS</h1>
+        {% if username %}
+          <p class="auth-kicker">LOGGED IN AS "<span class="username">{{ username }}</span>"</p>
+        {% endif %}
       </div>
       <div>
         <a class="auth-back" href="/">BACK TO DEPLOY HUB</a>

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Rename one of your saved Hexthread squads.">
+  <title>Rename Squad - Hexthread</title>
+  <link rel="stylesheet" href="/css/main.css">
+</head>
+<body class="auth-page">
+  <main class="auth-card">
+    <p class="auth-kicker">HEXTHREAD // COMMUNITY</p>
+    <h1>RENAME SQUAD</h1>
+
+    {% if message %}
+      <p class="auth-message">{{ message }}</p>
+    {% endif %}
+
+    <form action="/confirm-edit" method="POST" class="auth-form">
+      <input type="hidden" name="build_id" value="{{ row.id }}">
+
+      <label for="name">SQUAD NAME</label>
+      <input id="name" name="name" type="text" value="{{ row.name }}" maxlength="60" required>
+
+      <button type="submit">SAVE NAME</button>
+    </form>
+    <a class="auth-back" href="/builds">CANCEL</a>
+  </main>
+  <audio id="bgm" src="/assets/audio/Stronghold_Protocol.mp3" loop preload="auto"></audio>
+  <script src="/js/auth.js" defer></script>
+</body>
+</html>

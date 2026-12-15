@@ -3,10 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Deploy Squad - Microinteraction</title>
+  <meta name="description" content="Hexthread is a tactical squad game. Pick up to four operators, spend skill points and deploy.">
+  <title>Hexthread</title>
   <link rel="stylesheet" href="/css/main.css">
+  <script src="/js/main.js" type="module"></script>
 </head>
-<script src="/js/main.js" type="module"></script>
 <body>
 
   <form class="frame">
@@ -21,16 +22,24 @@
     <input type="checkbox" id="op-orobas" class="op hidden" value="orobas">
     <input type="checkbox" id="deploy" class="hidden">
     <input type="hidden" id="user-id" value="{{ user_id or '' }}">
+    {% if skip_start %}
+      <!-- just signed in: open the doors straight away -->
+      <script>document.getElementById("begin").checked = true;</script>
+    {% endif %}
 
     <!-- ===== SQUAD SELECT SCREEN (behind the doors) ===== -->
     <section class="select">
       <header class="select-header">
         <div>
           <p class="sub">SIMULATION 01 // PREPARATION</p>
-          <h2>ASSEMBLE SQUAD</h2>
+          <h1>ASSEMBLE SQUAD</h1>
         </div>
         <div class="header-right">
-          <p class="hint">SELECT OPERATORS</p>
+          {% if username %}
+            <p class="hint">LOGGED IN AS "<span class="username">{{ username }}</span>"</p>
+          {% else %}
+            <p class="hint">SELECT OPERATORS</p>
+          {% endif %}
           <p class="points-line">
             <span id="points-left" aria-live="polite"></span>
             <span class="points-help">// PRESS AND HOLD AN OPERATOR</span>
@@ -86,7 +95,7 @@
           <a href="/builds" class="community-link">SEE WHAT OTHERS BUILT.</a>
           <a href="/logout" class="community-link logout-link">LOG OUT</a>
         {% else %}
-          <a href="/signin?next=/builds" class="community-link">SIGN IN TO BROWSE BUILDS.</a>
+          <a href="/signin" class="community-link">SIGN IN TO BROWSE BUILDS.</a>
         {% endif %}
         <button type="button" id="save-build" class="save-build">SAVE BUILD</button>
         <label for="deploy" class="deploy">

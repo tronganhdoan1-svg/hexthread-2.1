@@ -3,6 +3,12 @@
 
 const STAT_NAMES = ["hp", "atk", "def", "spd"];
 
+// a squad shows as "tester's squad" until its owner gives it a name
+export function getTitle(build) {
+  if (build.name.startsWith("Squad: ")) return build.creator + "'s squad";
+  return build.name + " by " + build.creator;
+}
+
 // points looks like {"rubina-atk": 3, "rubina-spd": 1}
 export function createSquad(operators, points) {
   const squad = document.createElement("div");

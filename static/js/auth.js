@@ -8,9 +8,7 @@ function startMenuMusic() {
     sessionStorage.removeItem(menuMusicTimeKey);
   }
 
-  menuMusic.play().catch(error => {
-    console.warn("Couldn't play menu music:", error);
-  });
+  menuMusic.play();
 }
 
 if (menuMusic.readyState >= 1) startMenuMusic();

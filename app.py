@@ -15,6 +15,7 @@ app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
 # same ids as the cards in index.html
 OPERATORS = ["rubina", "lorelei", "mitsuzane", "sunday", "minami", "orobas"]
 MAX_SQUAD = 4
+MAX_NAME = 60      # longest name a player can give a squad
 
 # skill points: shared by the whole squad
 SKILL_POINTS = 10
@@ -38,10 +39,6 @@ def close_db(conn, cursor):
     conn.close()
 
 
-def is_valid_id(value):
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 1
-
-
 # points are stored like {"rubina-atk": 3, "rubina-spd": 1}
 def load_points(cursor, build_id):
     cursor.execute(
@@ -54,16 +51,34 @@ def load_points(cursor, build_id):
     return points
 
 
+def load_operators(cursor, build_id):
+    cursor.execute(
+        "SELECT operator FROM build_operators WHERE build_id = %s ORDER BY slot",
+        (build_id,)
+    )
+    operators = []
+    for row in cursor.fetchall():
+        operators.append(row["operator"])
+    return operators
+
+
 @app.route("/")
 def index():
-    return render_template("index.html", user_id=session.get("uID"))
+    # right after signing in, skip the start screen once
+    skip_start = session.pop("skip_start", False)
+    return render_template(
+        "index.html",
+        user_id=session.get("uID"),
+        username=session.get("username"),
+        skip_start=skip_start
+    )
 
 
 @app.route("/builds")
 def builds_page():
     if not session.get("uID"):
         return redirect("/signin?next=/builds")
-    return render_template("builds.html")
+    return render_template("builds.html", username=session.get("username"))
 
 
 @app.route("/signup", methods=["GET", "POST"])
@@ -91,7 +106,7 @@ def signup():
                         (username, password)
                     )
                     conn.commit()
-                    message = "Account created. You can now sign in."
+                    return redirect("/signin?created=1")
             finally:
                 close_db(conn, cursor)
 
@@ -109,6 +124,8 @@ def signup():
 @app.route("/signin", methods=["GET", "POST"])
 def signin():
     message = None
+    if request.args.get("created"):
+        message = "Account created. You can now sign in."
     next_page = request.args.get("next")
     action = "/signin"
     if next_page == "/builds":
@@ -125,7 +142,7 @@ def signin():
             conn, cursor = open_db(dictionary=True)
             try:
                 cursor.execute(
-                    "SELECT uID, username, highest_level "
+                    "SELECT uID, username "
                     "FROM users WHERE username = %s AND password = %s",
                     (username, password)
                 )
@@ -136,9 +153,11 @@ def signin():
                     message = "Set SECRET_KEY in .env to enable build saving."
                 else:
                     session["uID"] = user["uID"]
+                    session["username"] = user["username"]
+                    session["skip_start"] = True
                     if next_page:
                         return redirect(next_page)
-                    message = "Signed in as " + user["username"] + "."
+                    return redirect("/")
             finally:
                 close_db(conn, cursor)
 
@@ -180,23 +199,11 @@ def list_stats():
 def create_build():
     # the user comes from the sign-in session, never from the browser's data
     uID = session.get("uID")
-    if not is_valid_id(uID):
+    if not uID:
         return jsonify(error="Sign in to save builds"), 401
 
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        return jsonify(error="Expected a JSON object"), 400
-
-    name = data.get("name")
-    operators = data.get("operators")
-    if not isinstance(name, str) or not name.strip():
-        return jsonify(error="name is required"), 400
-    name = name.strip()
-    if len(name) > 100:
-        return jsonify(error="name is too long"), 400
-
-    if not isinstance(operators, list):
-        return jsonify(error="operators must be a list"), 400
+    data = request.get_json()
+    operators = data["operators"]
     if len(operators) < 1 or len(operators) > MAX_SQUAD:
         return jsonify(error="Pick 1 to 4 operators"), 400
 
@@ -210,22 +217,23 @@ def create_build():
         checked.append(operator)
 
     # skill points: only counts squad members and real stats, ignores the rest
-    sent_points = data.get("points", {})
-    if not isinstance(sent_points, dict):
-        return jsonify(error="points must be an object"), 400
+    sent_points = data["points"]
     points = {}
     total = 0
     for operator in operators:
         for stat in STATS:
             key = operator + "-" + stat
-            amount = sent_points.get(key, 0)
-            if not isinstance(amount, int) or amount < 0:
-                return jsonify(error="Points must be whole numbers"), 400
+            amount = int(sent_points.get(key, 0))
+            if amount < 0:
+                return jsonify(error="Points can't be negative"), 400
             if amount > 0:
                 points[key] = amount
                 total += amount
     if total > SKILL_POINTS:
         return jsonify(error="Too many skill points spent"), 400
+
+    # the starting name, until the player renames it: "Squad: rubina, sunday"
+    name = "Squad: " + ", ".join(operators)
 
     conn, cursor = open_db(dictionary=True)
     try:
@@ -233,13 +241,12 @@ def create_build():
         if cursor.fetchone() is None:
             return jsonify(error="User not found"), 404
 
-        # the name lists the squad, so same name + same points = same build
-        cursor.execute(
-            "SELECT id FROM builds WHERE uID = %s AND name = %s",
-            (uID, name)
-        )
+        # same operators + same points = same build, whatever it's called
+        cursor.execute("SELECT id FROM builds WHERE uID = %s", (uID,))
         for build in cursor.fetchall():
-            if load_points(cursor, build["id"]) == points:
+            same_squad = load_operators(cursor, build["id"]) == operators
+            same_points = load_points(cursor, build["id"]) == points
+            if same_squad and same_points:
                 return jsonify(error="You already saved this build."), 409
 
         cursor.execute(
@@ -247,12 +254,14 @@ def create_build():
             (uID, name)
         )
         build_id = cursor.lastrowid
-        for slot, operator in enumerate(operators):
+        slot = 0
+        for operator in operators:
             cursor.execute(
                 "INSERT INTO build_operators (build_id, operator, slot) "
                 "VALUES (%s, %s, %s)",
                 (build_id, operator, slot)
             )
+            slot += 1
         for operator in operators:
             for stat in STATS:
                 key = operator + "-" + stat
@@ -271,13 +280,13 @@ def create_build():
 @app.route("/api/builds")
 def list_builds():
     uID = session.get("uID")
-    if not is_valid_id(uID):
+    if not uID:
         return jsonify(error="Sign in to browse builds"), 401
 
     conn, cursor = open_db(dictionary=True)
     try:
         cursor.execute("""
-            SELECT builds.id, builds.name, builds.created_at,
+            SELECT builds.id, builds.uID, builds.name, builds.created_at,
                    users.username AS creator, COUNT(likes.uID) AS like_count,
                    EXISTS(
                        SELECT 1 FROM likes AS own_like
@@ -286,30 +295,92 @@ def list_builds():
             FROM builds
             JOIN users ON builds.uID = users.uID
             LEFT JOIN likes ON builds.id = likes.build_id
-            GROUP BY builds.id, builds.name, builds.created_at, users.username
+            GROUP BY builds.id, builds.uID, builds.name, builds.created_at, users.username
             ORDER BY builds.id DESC
         """, (uID,))
         builds = cursor.fetchall()
 
-        if builds:
-            build_ids = [build["id"] for build in builds]
-            placeholders = ", ".join(["%s"] * len(build_ids))
-            cursor.execute(
-                "SELECT build_id, operator FROM build_operators "
-                "WHERE build_id IN (" + placeholders + ") "
-                "ORDER BY build_id, slot",
-                tuple(build_ids)
-            )
-            operators_by_build = {build_id: [] for build_id in build_ids}
-            for row in cursor.fetchall():
-                operators_by_build[row["build_id"]].append(row["operator"])
-
-            for build in builds:
-                build["liked"] = bool(build["liked"])
-                build["operators"] = operators_by_build[build["id"]]
-                build["points"] = load_points(cursor, build["id"])
+        for build in builds:
+            build["liked"] = bool(build["liked"])
+            build["mine"] = build["uID"] == uID
+            build["operators"] = load_operators(cursor, build["id"])
+            build["points"] = load_points(cursor, build["id"])
 
         return jsonify(builds=builds)
+    finally:
+        close_db(conn, cursor)
+
+
+# the build, but only if it belongs to the signed-in player (otherwise None)
+def get_own_build(cursor, build_id):
+    cursor.execute(
+        "SELECT id, name FROM builds WHERE id = %s AND uID = %s",
+        (build_id, session.get("uID"))
+    )
+    return cursor.fetchone()
+
+
+@app.route("/edit/<build_id>")
+def edit(build_id):
+    conn, cursor = open_db(dictionary=True)
+    try:
+        row = get_own_build(cursor, build_id)
+    finally:
+        close_db(conn, cursor)
+
+    if row is None:
+        return redirect("/builds")
+    return render_template("edit.html", row=row)
+
+
+@app.route("/confirm-edit", methods=["POST"])
+def confirm_edit():
+    name = request.form.get("name", "").strip()
+
+    conn, cursor = open_db(dictionary=True)
+    try:
+        row = get_own_build(cursor, request.form.get("build_id"))
+        if row is None:
+            return redirect("/builds")
+        if not name or len(name) > MAX_NAME:
+            message = "The name needs 1 to " + str(MAX_NAME) + " characters."
+            return render_template("edit.html", row=row, message=message)
+
+        cursor.execute("UPDATE builds SET name = %s WHERE id = %s", (name, row["id"]))
+        conn.commit()
+        return redirect("/builds")
+    finally:
+        close_db(conn, cursor)
+
+
+@app.route("/delete/<build_id>")
+def delete(build_id):
+    conn, cursor = open_db(dictionary=True)
+    try:
+        row = get_own_build(cursor, build_id)
+    finally:
+        close_db(conn, cursor)
+
+    if row is None:
+        return redirect("/builds")
+    return render_template("delete.html", row=row)
+
+
+@app.route("/confirm-delete", methods=["POST"])
+def confirm_delete():
+    conn, cursor = open_db(dictionary=True)
+    try:
+        row = get_own_build(cursor, request.form.get("build_id"))
+        if row is None:
+            return redirect("/builds")
+
+        # the rows that point at the build have to go first
+        cursor.execute("DELETE FROM likes WHERE build_id = %s", (row["id"],))
+        cursor.execute("DELETE FROM build_points WHERE build_id = %s", (row["id"],))
+        cursor.execute("DELETE FROM build_operators WHERE build_id = %s", (row["id"],))
+        cursor.execute("DELETE FROM builds WHERE id = %s", (row["id"],))
+        conn.commit()
+        return redirect("/builds")
     finally:
         close_db(conn, cursor)
 
@@ -321,7 +392,7 @@ def like_build(build_id):
     build_id = int(build_id)
 
     uID = session.get("uID")
-    if not is_valid_id(uID):
+    if not uID:
         return jsonify(error="Sign in to like builds"), 401
 
     conn, cursor = open_db()
@@ -369,12 +440,7 @@ def popular_build():
         if build is None:
             return jsonify(error="No builds found"), 404
 
-        cursor.execute(
-            "SELECT operator FROM build_operators "
-            "WHERE build_id = %s ORDER BY slot",
-            (build["id"],)
-        )
-        build["operators"] = [row["operator"] for row in cursor.fetchall()]
+        build["operators"] = load_operators(cursor, build["id"])
         build["points"] = load_points(cursor, build["id"])
         return jsonify(build)
     finally:

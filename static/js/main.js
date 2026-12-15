@@ -1,10 +1,9 @@
 import "https://zimjs.org/cdn/020/zim";
 import {startStage} from "./stage.js";
 import {getSquadPoints} from "./points.js";
-import {createSquad} from "./portraits.js";
+import {createSquad, getTitle} from "./portraits.js";
 
-let synth = new Synth();
-if (!synth) synth = new Synth()
+const synth = new Synth();
 
 // Boot beep + music
 document.querySelector(".begin").addEventListener("click", () => {
@@ -41,7 +40,7 @@ async function loadPopularBuild() {
   let likeLabel = " likes)";
   if (build.like_count === 1) likeLabel = " like)";
   popularBuildOutput.textContent =
-    build.creator + "'s squad (" + build.like_count + likeLabel;
+    getTitle(build) + " (" + build.like_count + likeLabel;
   popularBuildSquad.textContent = "";      // remove the old portraits first
   popularBuildSquad.appendChild(createSquad(build.operators, build.points));
 }
@@ -67,17 +66,11 @@ async function saveBuild(squad) {
     return;
   }
 
-  let name = "Squad: ";
-  for (let i = 0; i < squad.length; i++) {
-    if (i > 0) name += ", ";
-    name += squad[i];
-  }
-
   buildStatus.textContent = "Saving build...";
   const response = await fetch("/api/builds", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({name: name, operators: squad, points: getSquadPoints(squad)})
+    body: JSON.stringify({operators: squad, points: getSquadPoints(squad)})
   });
   const result = await response.json();
   if (!response.ok) {
@@ -133,6 +126,8 @@ if (savedMenuMusicTime !== null) {
   };
   if (menuMusic.readyState >= 1) resumeMenuMusic();
   else menuMusic.addEventListener("loadedmetadata", resumeMenuMusic);
+} else if (document.getElementById("begin").checked) {
+  menuMusic.play();                        // just signed in, so Begin was skipped
 }
 
 window.addEventListener("pagehide", () => {

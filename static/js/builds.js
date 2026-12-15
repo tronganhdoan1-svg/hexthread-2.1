@@ -1,14 +1,44 @@
-import {createSquad} from "./portraits.js";
+import {createSquad, getTitle} from "./portraits.js";
 
 const buildList = document.getElementById("build-list");
 const buildsStatus = document.getElementById("builds-status");
+
+function showLikes(likes, build) {
+  if (build.like_count === 1) {
+    likes.textContent = "1 like";
+  } else {
+    likes.textContent = build.like_count + " likes";
+  }
+}
+
+async function likeBuild(build, likes, likeButton) {
+  likeButton.disabled = true;
+  const response = await fetch("/api/builds/" + build.id + "/like", {method: "POST"});
+  const result = await response.json();
+  if (!response.ok) {
+    buildsStatus.textContent = result.error;
+    likeButton.disabled = false;
+    return;
+  }
+  build.like_count += 1;
+  showLikes(likes, build);
+  likeButton.textContent = "LIKED";
+}
+
+function addLink(row, text, url) {
+  const link = document.createElement("a");
+  link.className = "build-manage";
+  link.textContent = text;
+  link.href = url;
+  row.appendChild(link);
+}
 
 function createBuildCard(build) {
   const card = document.createElement("article");
   card.className = "build-card";
 
   const title = document.createElement("h2");
-  title.textContent = build.creator + "'s squad";
+  title.textContent = getTitle(build);
   card.appendChild(title);
 
   card.appendChild(createSquad(build.operators, build.points));
@@ -17,11 +47,7 @@ function createBuildCard(build) {
   footer.className = "build-footer";
 
   const likes = document.createElement("span");
-  let likeLabel = " likes";
-  if (build.like_count === 1) {
-    likeLabel = " like";
-  }
-  likes.textContent = build.like_count + likeLabel;
+  showLikes(likes, build);
   footer.appendChild(likes);
 
   const likeButton = document.createElement("button");
@@ -33,56 +59,40 @@ function createBuildCard(build) {
     likeButton.textContent = "LIKE BUILD";
   }
   likeButton.addEventListener("click", () => {
-    likeButton.disabled = true;
-    fetch("/api/builds/" + build.id + "/like", {
-      method: "POST"
-    }).then(response => response.json().then(result => {
-      if (!response.ok) {
-        if (result.error) {
-          buildsStatus.textContent = result.error;
-        } else {
-          buildsStatus.textContent = "Could not like this build.";
-        }
-        likeButton.disabled = false;
-        return;
-      }
-
-      build.like_count += 1;
-      likeLabel = " likes";
-      if (build.like_count === 1) {
-        likeLabel = " like";
-      }
-      likes.textContent = build.like_count + likeLabel;
-      likeButton.textContent = "LIKED";
-    }));
+    likeBuild(build, likes, likeButton);
   });
   footer.appendChild(likeButton);
   card.appendChild(footer);
 
+  // players can only change their own builds
+  if (build.mine) {
+    const row = document.createElement("div");
+    row.className = "build-owner";
+    addLink(row, "RENAME", "/edit/" + build.id);
+    addLink(row, "DELETE", "/delete/" + build.id);
+    card.appendChild(row);
+  }
+
   return card;
 }
 
-function loadBuilds() {
-  fetch("/api/builds").then(response => response.json().then(result => {
-    if (!response.ok) {
-      if (result.error) {
-        buildsStatus.textContent = result.error;
-      } else {
-        buildsStatus.textContent = "Could not load community builds.";
-      }
-      return;
-    }
+async function loadBuilds() {
+  const response = await fetch("/api/builds");
+  const result = await response.json();
+  if (!response.ok) {
+    buildsStatus.textContent = result.error;
+    return;
+  }
 
-    if (result.builds.length === 0) {
-      buildsStatus.textContent = "No community builds have been saved yet.";
-      return;
-    }
+  if (result.builds.length === 0) {
+    buildsStatus.textContent = "No community builds have been saved yet.";
+    return;
+  }
 
-    buildsStatus.textContent = "";
-    for (let i = 0; i < result.builds.length; i++) {
-      buildList.appendChild(createBuildCard(result.builds[i]));
-    }
-  }));
+  buildsStatus.textContent = "";
+  for (let i = 0; i < result.builds.length; i++) {
+    buildList.appendChild(createBuildCard(result.builds[i]));
+  }
 }
 
 loadBuilds();
