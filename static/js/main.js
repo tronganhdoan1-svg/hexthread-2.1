@@ -14,27 +14,55 @@ document.querySelector(".begin").addEventListener("click", () => {
 const cards = document.querySelectorAll(".card");
 
 loop(cards, card => {
-  card.addEventListener("click", () => {
+  card.addEventListener("click", event => {
+    const operator = document.getElementById(card.getAttribute("for"));
+    const selectedOperators = document.querySelectorAll(".op:checked");
+    if (!operator.checked && selectedOperators.length >= 4) {
+      event.preventDefault();
+      return;
+    }
+
     synth.play(0, ...[.4,,1400,,.01,.06]);
     zog("Card clicked: " + card.innerText);
-    });
+  });
 });
 
 // ===== Music: fade helpers =====
 const menuMusic = document.getElementById("bgm");
 const battleMusic = document.getElementById("battle-bgm");
 const MUSIC_VOLUME = 1;
+const BATTLE_MUSIC_VOLUME = 0.6;
+const MENU_MUSIC_TIME_KEY = "hexthreadMenuMusicTime";
+battleMusic.volume = BATTLE_MUSIC_VOLUME;
+
+const savedMenuMusicTime = sessionStorage.getItem(MENU_MUSIC_TIME_KEY);
+if (savedMenuMusicTime !== null) {
+  const resumeMenuMusic = () => {
+    menuMusic.currentTime = Number(savedMenuMusicTime);
+    sessionStorage.removeItem(MENU_MUSIC_TIME_KEY);
+    menuMusic.play().catch(() => zog("Couldn't play " + menuMusic.src));
+  };
+  if (menuMusic.readyState >= 1) resumeMenuMusic();
+  else menuMusic.addEventListener("loadedmetadata", resumeMenuMusic);
+}
+
+window.addEventListener("pagehide", () => {
+  if (!menuMusic.paused) {
+    sessionStorage.setItem(MENU_MUSIC_TIME_KEY, menuMusic.currentTime);
+  }
+});
 
 // fade a track down to silence, then stop it and rewind it
 function fadeOut(audio, time = 1) {
   const start = audio.volume;
+  const targetVolume = audio === battleMusic ? BATTLE_MUSIC_VOLUME : MUSIC_VOLUME;
   const steps = 20;
   interval(time / steps, obj => {
     audio.volume = Math.max(0, start * (1 - obj.count / steps));
     if (obj.count >= steps) {
       audio.pause();
       audio.currentTime = 0;
-      audio.volume = MUSIC_VOLUME;         // reset, so the next play() isn't silent
+      audio.volume = targetVolume;         // reset, so the next play() isn't silent
       obj.clear();
     }
   }, steps);
@@ -42,12 +70,13 @@ function fadeOut(audio, time = 1) {
 
 // start a track from the beginning and fade it up
 function fadeIn(audio, time = 1) {
+  const targetVolume = audio === battleMusic ? BATTLE_MUSIC_VOLUME : MUSIC_VOLUME;
   const steps = 20;
   audio.currentTime = 0;
   audio.volume = 0;
   audio.play().catch(() => zog("Couldn't play " + audio.src + " - is the file there?"));
   interval(time / steps, obj => {
-    audio.volume = Math.min(MUSIC_VOLUME, MUSIC_VOLUME * obj.count / steps);
+    audio.volume = Math.min(targetVolume, targetVolume * obj.count / steps);
   }, steps);
 }
 
