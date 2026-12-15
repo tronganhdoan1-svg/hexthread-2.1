@@ -20,6 +20,7 @@
     <input type="checkbox" id="op-minami" class="op hidden" value="minami">
     <input type="checkbox" id="op-orobas" class="op hidden" value="orobas">
     <input type="checkbox" id="deploy" class="hidden">
+    <input type="hidden" id="user-id" value="{{ user_id or '' }}">
 
     <!-- ===== SQUAD SELECT SCREEN (behind the doors) ===== -->
     <section class="select">
@@ -64,9 +65,19 @@
         </label>
       </div>
 
+      <div class="popular-build">
+        <p class="popular-build-title">MOST POPULAR BUILD</p>
+        <p id="popular-build-output" aria-live="polite">Loading...</p>
+        <p id="build-status" aria-live="polite"></p>
+      </div>
+
       <div class="actions">
         <span class="glint"></span>
-        <a href="{{ url_for('signup') }}" class="community-link">SEE WHAT OTHERS BUILT.</a>
+        {% if user_id %}
+          <a href="{{ url_for('builds_page') }}" class="community-link">SEE WHAT OTHERS BUILT.</a>
+        {% else %}
+          <a href="{{ url_for('signin', next=url_for('builds_page')) }}" class="community-link">SIGN IN TO BROWSE BUILDS.</a>
+        {% endif %}
         <label for="deploy" class="deploy">
           <span class="glint"></span>
           <span class="deploy-text">DEPLOY</span>

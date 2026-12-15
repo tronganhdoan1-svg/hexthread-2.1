@@ -12,6 +12,74 @@ document.querySelector(".begin").addEventListener("click", () => {
 
 // Card blip
 const cards = document.querySelectorAll(".card");
+const popularBuildOutput = document.getElementById("popular-build-output");
+const buildStatus = document.getElementById("build-status");
+
+async function loadPopularBuild() {
+  const response = await fetch("/api/builds/popular");
+  const build = await response.json();
+  if (response.status === 404) {
+    popularBuildOutput.textContent =
+      "Placeholder build (no saved builds): rubina, lorelei, mitsuzane, sunday.";
+    return;
+  }
+  if (!response.ok) {
+    if (build.error) {
+      popularBuildOutput.textContent = build.error;
+      console.error(build.error);
+    } else {
+      popularBuildOutput.textContent = "Could not load the popular build.";
+      console.error("Could not load the popular build.");
+    }
+    return;
+  }
+
+  let operatorNames = "";
+  for (let i = 0; i < build.operators.length; i++) {
+    if (i > 0) operatorNames += ", ";
+    operatorNames += build.operators[i];
+  }
+  popularBuildOutput.textContent =
+    build.name + " by " + build.creator + " (" +
+    build.like_count + " likes): " + operatorNames;
+}
+
+async function saveBuild(squad) {
+  const userID = Number(document.getElementById("user-id").value);
+  if (!userID) {
+    buildStatus.textContent = "Sign in to save this build.";
+    return;
+  }
+
+  let name = "Squad: ";
+  for (let i = 0; i < squad.length; i++) {
+    if (i > 0) name += ", ";
+    name += squad[i];
+  }
+
+  buildStatus.textContent = "Saving build...";
+  const response = await fetch("/api/builds", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({uID: userID, name: name, operators: squad})
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    if (result.error) {
+      buildStatus.textContent = result.error;
+      console.error(result.error);
+    } else {
+      buildStatus.textContent = "Could not save the build.";
+      console.error("Could not save the build.");
+    }
+    return;
+  }
+
+  buildStatus.textContent = "Build saved.";
+  await loadPopularBuild();
+}
+
+loadPopularBuild();
 
 loop(cards, card => {
   card.addEventListener("click", event => {
@@ -40,7 +108,7 @@ if (savedMenuMusicTime !== null) {
   const resumeMenuMusic = () => {
     menuMusic.currentTime = Number(savedMenuMusicTime);
     sessionStorage.removeItem(MENU_MUSIC_TIME_KEY);
-    menuMusic.play().catch(() => zog("Couldn't play " + menuMusic.src));
+    menuMusic.play();
   };
   if (menuMusic.readyState >= 1) resumeMenuMusic();
   else menuMusic.addEventListener("loadedmetadata", resumeMenuMusic);
@@ -55,7 +123,8 @@ window.addEventListener("pagehide", () => {
 // fade a track down to silence, then stop it and rewind it
 function fadeOut(audio, time = 1) {
   const start = audio.volume;
-  const targetVolume = audio === battleMusic ? BATTLE_MUSIC_VOLUME : MUSIC_VOLUME;
+  let targetVolume = MUSIC_VOLUME;
+  if (audio === battleMusic) targetVolume = BATTLE_MUSIC_VOLUME;
   const steps = 20;
   interval(time / steps, obj => {
     audio.volume = Math.max(0, start * (1 - obj.count / steps));
@@ -70,11 +139,12 @@ function fadeOut(audio, time = 1) {
 
 // start a track from the beginning and fade it up
 function fadeIn(audio, time = 1) {
-  const targetVolume = audio === battleMusic ? BATTLE_MUSIC_VOLUME : MUSIC_VOLUME;
+  let targetVolume = MUSIC_VOLUME;
+  if (audio === battleMusic) targetVolume = BATTLE_MUSIC_VOLUME;
   const steps = 20;
   audio.currentTime = 0;
   audio.volume = 0;
-  audio.play().catch(() => zog("Couldn't play " + audio.src + " - is the file there?"));
+  audio.play();
   interval(time / steps, obj => {
     audio.volume = Math.min(targetVolume, targetVolume * obj.count / steps);
   }, steps);
@@ -94,6 +164,7 @@ document.querySelector(".deploy").addEventListener("click", () => {
   for (let i = 0; i < selectedOperators.length; i++) {
     squad.push(selectedOperators[i].value);
   }
+  saveBuild(squad);
 
   // wait until the doors are shut and locked (the CSS slam takes about 1.5s)
   timeout(1.6, () => {

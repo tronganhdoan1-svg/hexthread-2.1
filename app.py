@@ -2,17 +2,27 @@ import os
 
 import mysql.connector
 from dotenv import load_dotenv
-from flask import Flask, jsonify, render_template, request
+from flask import (
+    Flask, jsonify, redirect, render_template, request, session, url_for
+)
 
 load_dotenv()
 
 # Serve the game's assets from their existing root-relative URLs.
 app = Flask(__name__, static_folder="static", static_url_path="")
+app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
 
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", user_id=session.get("uID"))
+
+
+@app.route("/builds")
+def builds_page():
+    if not session.get("uID"):
+        return redirect(url_for("signin", next=url_for("builds_page")))
+    return render_template("builds.html")
 
 
 @app.route("/signup", methods=["GET", "POST"])
@@ -65,6 +75,10 @@ def signup():
 @app.route("/signin", methods=["GET", "POST"])
 def signin():
     message = None
+    next_page = request.args.get("next")
+    if next_page != url_for("builds_page"):
+        next_page = None
+
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
@@ -87,7 +101,12 @@ def signin():
                 user = cursor.fetchone()
                 if user is None:
                     message = "The username or password is incorrect."
+                elif not app.config["SECRET_KEY"]:
+                    message = "Set SECRET_KEY in .env to enable build saving."
                 else:
+                    session["uID"] = user["uID"]
+                    if next_page:
+                        return redirect(next_page)
                     message = "Signed in as " + user["username"] + "."
             finally:
                 cursor.close()
@@ -98,7 +117,7 @@ def signin():
         mode="signin",
         title="SIGN IN",
         button="SIGN IN",
-        action="/signin",
+        action=url_for("signin", next=next_page) if next_page else url_for("signin"),
         autocomplete="current-password",
         message=message
     )
@@ -197,18 +216,67 @@ def create_build():
         conn.close()
 
 
+@app.route("/api/builds")
+def list_builds():
+    uID = session.get("uID")
+    if not isinstance(uID, int) or isinstance(uID, bool) or uID < 1:
+        return jsonify(error="Sign in to browse builds"), 401
+
+    conn = mysql.connector.connect(
+        host=os.getenv("MYSQL_HOST"),
+        user=os.getenv("MYSQL_USER"),
+        password=os.getenv("MYSQL_PASSWORD"),
+        database=os.getenv("MYSQL_DB")
+    )
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute("""
+            SELECT builds.id, builds.name, builds.created_at,
+                   users.username AS creator, COUNT(likes.uID) AS like_count,
+                   EXISTS(
+                       SELECT 1 FROM likes AS own_like
+                       WHERE own_like.uID = %s AND own_like.build_id = builds.id
+                   ) AS liked
+            FROM builds
+            JOIN users ON builds.uID = users.uID
+            LEFT JOIN likes ON builds.id = likes.build_id
+            GROUP BY builds.id, builds.name, builds.created_at, users.username
+            ORDER BY builds.id DESC
+        """, (uID,))
+        builds = cursor.fetchall()
+
+        if builds:
+            build_ids = [build["id"] for build in builds]
+            placeholders = ", ".join(["%s"] * len(build_ids))
+            cursor.execute(
+                "SELECT build_id, operator FROM build_operators "
+                "WHERE build_id IN (" + placeholders + ") "
+                "ORDER BY build_id, slot",
+                tuple(build_ids)
+            )
+            operators_by_build = {build_id: [] for build_id in build_ids}
+            for row in cursor.fetchall():
+                operators_by_build[row["build_id"]].append(row["operator"])
+
+            for build in builds:
+                build["liked"] = bool(build["liked"])
+                build["operators"] = operators_by_build[build["id"]]
+
+        return jsonify(builds=builds)
+    finally:
+        cursor.close()
+        conn.close()
+
+
 @app.route("/api/builds/<build_id>/like", methods=["POST"])
 def like_build(build_id):
     if not build_id.isdigit() or int(build_id) < 1:
         return jsonify(error="Invalid build id"), 400
     build_id = int(build_id)
 
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        return jsonify(error="Expected a JSON object"), 400
-    uID = data.get("uID", data.get("user_id"))
+    uID = session.get("uID")
     if not isinstance(uID, int) or isinstance(uID, bool) or uID < 1:
-        return jsonify(error="A valid uID is required"), 400
+        return jsonify(error="Sign in to like builds"), 401
 
     conn = mysql.connector.connect(
         host=os.getenv("MYSQL_HOST"),

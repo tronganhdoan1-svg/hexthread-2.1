@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Community Builds - Hexthread</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+</head>
+<body class="builds-page">
+  <main class="builds-panel">
+    <header class="builds-header">
+      <div>
+        <p class="auth-kicker">HEXTHREAD // COMMUNITY</p>
+        <h1>OPERATOR BUILDS</h1>
+      </div>
+      <a class="auth-back" href="{{ url_for('index') }}">BACK TO DEPLOY HUB</a>
+    </header>
+    <p id="builds-status" aria-live="polite">Loading builds...</p>
+    <section id="build-list" class="build-list" aria-label="Community builds"></section>
+  </main>
+  <audio id="bgm" src="{{ url_for('static', filename='assets/audio/Stronghold_Protocol.mp3') }}" loop preload="auto"></audio>
+  <script src="{{ url_for('static', filename='js/auth.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/builds.js') }}" defer></script>
+</body>
+</html>
