@@ -253,6 +253,24 @@ body {
   border-bottom-color: var(--live);
 }
 
+.save-build {
+  margin-left: auto;                    /* sits next to Deploy, away from the link */
+  margin-right: 1.5em;
+  padding: 0.8em 1.4em;
+  border: 1px solid var(--live);
+  background: transparent;
+  color: var(--live);
+  font-family: "Courier New", monospace;
+  font-size: 0.9em;
+  font-weight: bold;
+  letter-spacing: 0.18em;
+  cursor: pointer;
+}
+
+.save-build:hover {
+  background: rgba(34, 211, 238, 0.12);
+}
+
 /* =========================================================
    AUTH SCREEN
    ========================================================= */

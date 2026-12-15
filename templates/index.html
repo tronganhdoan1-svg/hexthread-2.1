@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Deploy Squad - Microinteraction</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+  <link rel="stylesheet" href="/css/main.css">
 </head>
-<script src="{{ url_for('static', filename='js/main.js') }}" type="module"></script>
+<script src="/js/main.js" type="module"></script>
 <body>
 
   <form class="frame">
@@ -74,10 +74,11 @@
       <div class="actions">
         <span class="glint"></span>
         {% if user_id %}
-          <a href="{{ url_for('builds_page') }}" class="community-link">SEE WHAT OTHERS BUILT.</a>
+          <a href="/builds" class="community-link">SEE WHAT OTHERS BUILT.</a>
         {% else %}
-          <a href="{{ url_for('signin', next=url_for('builds_page')) }}" class="community-link">SIGN IN TO BROWSE BUILDS.</a>
+          <a href="/signin?next=/builds" class="community-link">SIGN IN TO BROWSE BUILDS.</a>
         {% endif %}
+        <button type="button" id="save-build" class="save-build">SAVE BUILD</button>
         <label for="deploy" class="deploy">
           <span class="glint"></span>
           <span class="deploy-text">DEPLOY</span>

@@ -44,10 +44,24 @@ async function loadPopularBuild() {
     build.like_count + " likes): " + operatorNames;
 }
 
+// the chosen squad, in card order, e.g. ["rubina", "sunday"]
+function getSquad() {
+  const selectedOperators = document.querySelectorAll(".op:checked");
+  const squad = [];
+  for (let i = 0; i < selectedOperators.length; i++) {
+    squad.push(selectedOperators[i].value);
+  }
+  return squad;
+}
+
 async function saveBuild(squad) {
-  const userID = Number(document.getElementById("user-id").value);
+  const userID = document.getElementById("user-id").value;
   if (!userID) {
     buildStatus.textContent = "Sign in to save this build.";
+    return;
+  }
+  if (squad.length === 0) {
+    buildStatus.textContent = "Pick at least one operator first.";
     return;
   }
 
@@ -61,7 +75,7 @@ async function saveBuild(squad) {
   const response = await fetch("/api/builds", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({uID: userID, name: name, operators: squad})
+    body: JSON.stringify({name: name, operators: squad})
   });
   const result = await response.json();
   if (!response.ok) {
@@ -80,6 +94,11 @@ async function saveBuild(squad) {
 }
 
 loadPopularBuild();
+
+// builds are saved only when the player asks, not on every Deploy
+document.getElementById("save-build").addEventListener("click", () => {
+  saveBuild(getSquad());
+});
 
 loop(cards, card => {
   card.addEventListener("click", event => {
@@ -158,13 +177,7 @@ document.querySelector(".deploy").addEventListener("click", () => {
   synth.play(0, ...[0.5,,183,.23,,,,1.9,,,,,,1,,,.01,.75,.32,.01]);
   fadeOut(menuMusic, 1.2);                 // menu music dies down as the doors slam
 
-  // the chosen squad, in card order: "op-rubina" -> "rubina"
-  const selectedOperators = document.querySelectorAll(".op:checked");
-  const squad = [];
-  for (let i = 0; i < selectedOperators.length; i++) {
-    squad.push(selectedOperators[i].value);
-  }
-  saveBuild(squad);
+  const squad = getSquad();
 
   // wait until the doors are shut and locked (the CSS slam takes about 1.5s)
   timeout(1.6, () => {
