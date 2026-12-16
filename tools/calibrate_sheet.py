@@ -14,6 +14,7 @@ into a sheet ZIM's Sprite can play cleanly:
 Usage:
   python tools/calibrate_sheet.py RAW.png OUT.png --grid 4
   python tools/calibrate_sheet.py RAW.png OUT.png --grid 4 --preview preview.gif
+  python tools/calibrate_sheet.py RAW.png OUT.png --grid 3 --no-deboil --match IDLE_SHEET.png      (attack sheets)
 
 Needs: pip install pillow numpy
 """
@@ -47,6 +48,9 @@ def bands(profile, n):
     return runs
 
 
+SHIFT = 80      # how far a pose may slide sideways to line up with frame 1
+
+
 def cut_and_align(im, n):
     alpha = (np.array(im)[..., 3] > 20).astype(np.int32)
     cols = bands(alpha.sum(0), n)
@@ -56,7 +60,7 @@ def cut_and_align(im, n):
         for (x0, x1) in cols:
             ys, xs = np.where(alpha[y0:y1, x0:x1])
             crops.append(im.crop((x0 + xs.min(), y0 + ys.min(), x0 + xs.max() + 1, y0 + ys.max() + 1)))
-    W = max(c.width for c in crops) + 16
+    W = max(c.width for c in crops) + 16 + 2 * SHIFT                   # room to slide poses sideways without cutting them
     H = max(c.height for c in crops) + 16
     cells = []
     for c in crops:
@@ -70,14 +74,18 @@ def cut_and_align(im, n):
     for c in cells[1:]:
         m = am(c)
         best = (1e18, 0)
-        for dx in range(-24, 25):
+        for dx in range(-SHIFT, SHIFT + 1):
             d = np.abs(np.roll(m, dx, axis=1)[y0:y1] - ref[y0:y1]).sum()
             if d < best[0]:
                 best = (d, dx)
         g = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         g.paste(c, (best[1], 0), c)
         out.append(g)
-    return [np.array(f).astype(np.float32) for f in out], W, H
+    # trim the spare room again, the same amount on both sides so frame 1 stays centred
+    boxes = [f.getbbox() for f in out]
+    spare = max(0, min(min(b[0] for b in boxes), W - max(b[2] for b in boxes)) - 8)
+    out = [f.crop((spare, 0, W - spare, H)) for f in out]
+    return [np.array(f).astype(np.float32) for f in out], W - 2 * spare, H
 
 
 # ---------- 4: even lighting ----------
@@ -91,6 +99,21 @@ def even_lighting(frames):
         g[..., :3] = np.clip(g[..., :3] * (target / mean), 0, 255)
         out.append(g)
     return out
+
+
+def match_colour(frames, idle_path):
+    """Give an attack sheet the same overall colour as the idle sheet, so the swap doesn't flash."""
+    idle = np.array(Image.open(idle_path).convert("RGBA")).astype(np.float32)
+
+    def bright_colour(pixels):                  # average of the brightest third: skin, fur, white cloth
+        light = pixels.max(axis=1)
+        return pixels[light >= np.percentile(light, 67)].mean(axis=0)
+
+    solid = np.concatenate([f[..., :3][f[..., 3] > 200] for f in frames])
+    change = bright_colour(idle[..., :3][idle[..., 3] > 200]) / bright_colour(solid)
+    for f in frames:
+        f[..., :3] = np.clip(f[..., :3] * change, 0, 255)
+    return frames
 
 
 # ---------- 5: de-boiling ----------
@@ -127,12 +150,18 @@ def main():
     ap.add_argument("raw")
     ap.add_argument("out")
     ap.add_argument("--grid", type=int, default=4, help="poses per row/column (4 = 16 frames)")
+    ap.add_argument("--no-deboil", action="store_true", help="for attack sheets: poses change too much to blend")
+    ap.add_argument("--match", help="for attack sheets: idle sheet whose colours to match")
     ap.add_argument("--preview", help="optional GIF preview path")
     a = ap.parse_args()
 
     im = Image.open(a.raw).convert("RGBA")
     frames, W, H = cut_and_align(im, a.grid)
-    frames = deboil(even_lighting(frames))
+    frames = even_lighting(frames)
+    if not a.no_deboil:
+        frames = deboil(frames)
+    if a.match:
+        frames = match_colour(frames, a.match)
 
     n = a.grid
     sheet = np.zeros((H * n, W * n, 4), np.float32)
