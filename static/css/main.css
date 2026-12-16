@@ -269,6 +269,20 @@ body {
   font-weight: normal;
 }
 
+/* gives every skill point back */
+.reset-points {
+  padding: 0.1em 0.6em;
+  border: 1px solid var(--hazard);
+  background: transparent;
+  color: var(--hazard);
+  font: bold 0.85em "Courier New", monospace;
+  cursor: pointer;
+}
+
+.reset-points:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
 /* hold the picture: it dims and the ring fills up.
    The 0.15s delays stop a normal click from flashing the ring. */
 .card {

@@ -1,10 +1,60 @@
 // =========================================================
 // HEXTHREAD - THE ATELIER (2.5D battle stage, ZIM)
-// startStage(squad, onReady) builds the stage inside <div id="battle">
+// startStage(squad, stats, startDepth, onReady, onCheckpoint) builds the stage inside <div id="battle">
 // squad   = array of operator ids, e.g. ["rubina", "sunday"]
+// stats   = each operator's final stats, e.g. stats.rubina = {hp:160, atk:14, def:18, spd:8}
+// startDepth = the depth this battle begins at (1, 6, 11...)
+// onCheckpoint = called with the depth that was just cleared, every CHECKPOINT_EVERY depths
 // onReady = called once everything is on screen (main.js opens the doors then)
 // ZIM is imported in main.js, so all ZIM globals are available here.
 // =========================================================
+
+// ================= BATTLE RULES =================
+const AUTO_ATTACK = true;        // false = click an operator to attack
+const NORMAL_SPEED = 10;         // SPD 10 plays attacks at normal speed, SPD 20 twice as fast
+const REATTACK_TIME = 3;         // seconds between two attacks at normal speed
+const WEAK_BONUS = 1.25;         // weakened enemies take 25% more damage
+const CRIT_PER_SPD = 2;          // each SPD gives 2% chance of a critical hit
+const CRIT_DAMAGE = 1.5;         // a critical hit does 150% damage...
+const CRIT_PER_ATK = .01;        // ...plus 1% for each ATK
+const LINGER_TIME = 2;           // seconds the lost HP stays red in the big bar
+
+const BLOCK_PER_DEF = 2;         // each DEF blocks 2% of the damage an operator takes...
+const MAX_BLOCK = 75;            // ...but never more than 75%
+const HEAL_POWER = 1.5;          // Minami's green bolt heals 150% of his ATK
+
+// melee = runs up to an operator to attack, then runs back. hits = blows per attack, wait = seconds of rest
+// grunt: slash   hound: two quick bites   reaper: slash that gives it the HP it took
+// brute: cracks the floor   drone: laser   hexer: curses the whole squad   mender: heals the others
+const ENEMY_INFO = {
+	grunt: {hp:200, atk:11, wait:3,   melee:true, hits:1},
+	hound: {hp:110, atk:5,  wait:2.2, melee:true, hits:2},
+	reaper:{hp:260, atk:17, wait:3.8, melee:true, hits:1},
+	brute: {hp:360, atk:19, wait:4.5},
+	drone: {hp:160, atk:8,  wait:2.4},
+	hexer: {hp:170, atk:6,  wait:4.5},
+	mender:{hp:180, atk:6,  wait:4, heal:30}
+};
+const ENEMIES = ["grunt", "hound", "reaper", "brute", "drone", "hexer", "mender"];
+
+// the enemies of each depth (up to 3). Deeper than this list: three random ones
+const DEPTHS = [
+	["grunt", "drone"],
+	["hound", "drone", "hound"],
+	["grunt", "brute", "drone"],
+	["reaper", "hound", "hexer"],
+	["brute", "mender", "grunt"],
+	["hound", "hexer", "hound"],
+	["reaper", "grunt", "drone"],
+	["brute", "hexer", "grunt"],
+	["reaper", "mender", "hound"],
+	["brute", "reaper", "mender"]
+];
+const HP_GROWTH = .08;           // enemies get 8% more HP...
+const ATK_GROWTH = .05;          // ...and 5% more ATK with every depth
+const REST_HEAL = .4;            // the squad gets 40% of their HP back after each depth
+const CHECKPOINT_EVERY = 5;      // depths between two visits to the squad screen
+export const BEACH_DEPTH = 11;    // from this depth on: the beach and the second battle theme
 
 // real height of each operator in cm (Lorelei is the short one)
 const HEIGHTS = {
@@ -45,7 +95,19 @@ const ENTRY = {
 	orobas:{eye:.425, feetX:.57, size:.88}
 };
 
-// attack sheets: sheets/NAME_attack.png, played once when the operator is clicked
+// hurt poses: hurt/NAME.png, one still drawing shown for a moment after a hit (same meaning as ENTRY)
+const HURT = {
+	rubina:{eye:.375, feetX:.6},
+	lorelei:{eye:.33, feetX:.53},
+	mitsuzane:{eye:.33, feetX:.57, size:.92},
+	sunday:{eye:.38, feetX:.55},
+	minami:{eye:.335, feetX:.6, size:.92},
+	orobas:{eye:.355, feetX:.5, size:.92}
+};
+
+// attack sheets: sheets/NAME_attack.png, played once per attack
+// damage = how strong each hit is: 1 = the operator's ATK, 1.8 = 180% of it
+//          (Rubina: whack, stab. Lorelei: small blast, big blast. Orobas: every enemy)
 // grid   = poses per row and per column of the sheet
 // eye    = same meaning as EYES (keeps the attack the same size as the idle)
 // frames = play order (frame 8 is skipped: it repeats the stab-ready pose; impacts are held)
@@ -61,12 +123,12 @@ const ENTRY = {
 // chargeFrame = the frame where the big blast starts to grow
 // commandFrame = the frame where the open hand calls the roots up (castFrame is when the staff hits the floor)
 const ATTACKS = {
-	rubina:{eye:.39, grid:4, time:1.4, frames:[0,1,2,3,3,4,5,5,5,6,7,9,10,10,10,11,12,13,14,15], hits:[5, 10], lunge:{frame:10, x:14}, reach:85, fx:{swing:4, stab:10}, sfx:["whack", "whack"]},
-	sunday:{eye:.4, grid:3, time:1.5, frames:[0,1,2,3,3,3,4,5,5,5,5,6,6,7,8], castFrame:5},
-	minami:{eye:.314, grid:3, time:1.7, frames:[0,1,1,2,2,3,3,4,4,5,5,5,6,6,6,7,8], castFrame:6},
-	mitsuzane:{eye:.3, grid:3, time:1.8, frames:[0,1,1,2,2,3,4,5,5,5,5,5,5,6,6,6,7,8], drawFrame:5, castFrame:6},
-	lorelei:{eye:.37, grid:3, time:2.1, frames:[0,1,2,3,3,4,5,5,4,3,3,4,5,5,4,3,3,4,5,5,4,6,6,6,6,6,6,7,7,7,7,7,7,8,8], blastFrames:[3, 5], chargeFrame:6, castFrame:7},
-	orobas:{eye:.36, grid:3, time:2.1, frames:[0,1,2,2,3,3,3,3,4,5,5,5,5,6,6,6,6,6,6,7,8], castFrame:5, commandFrame:6}
+	rubina:{damage:[.7, 1.3], eye:.39, grid:4, time:1.4, frames:[0,1,2,3,3,4,5,5,5,6,7,9,10,10,10,11,12,13,14,15], hits:[5, 10], lunge:{frame:10, x:14}, reach:85, fx:{swing:4, stab:10}, sfx:["whack", "whack"]},
+	sunday:{damage:[1.8], eye:.4, grid:3, time:1.5, frames:[0,1,2,3,3,3,4,5,5,5,5,6,6,7,8], castFrame:5},
+	minami:{damage:[1.4], eye:.314, grid:3, time:1.7, frames:[0,1,1,2,2,3,3,4,4,5,5,5,6,6,6,7,8], castFrame:6},
+	mitsuzane:{damage:[1.8], eye:.3, grid:3, time:1.8, frames:[0,1,1,2,2,3,4,5,5,5,5,5,5,6,6,6,7,8], drawFrame:5, castFrame:6},
+	lorelei:{damage:[.25, 1], eye:.37, grid:3, time:2.1, frames:[0,1,2,3,3,4,5,5,4,3,3,4,5,5,4,3,3,4,5,5,4,6,6,6,6,6,6,7,7,7,7,7,7,8,8], blastFrames:[3, 5], chargeFrame:6, castFrame:7},
+	orobas:{damage:[.8], eye:.36, grid:3, time:2.1, frames:[0,1,2,2,3,3,3,3,4,5,5,5,5,6,6,6,6,6,6,7,8], castFrame:5, commandFrame:6}
 };
 
 // moving to an enemy and back reuses the still entrance pose (ENTRY) with the same little hops;
@@ -76,14 +138,13 @@ const DASH_SPEED = 900;   // pixels per second across the floor
 // attack sound file, preloaded from assets/audio/attacks/ (its own asset group, see startStage)
 const sfxFile = (id, name) => id + "/" + name + ".mp3";
 
-const ENEMIES = ["grunt", "brute", "drone"];
-
-export function startStage(squad, onReady) {
+export function startStage(squad, stats, startDepth, onReady, onCheckpoint) {
 
 	const assets = [
 		...squad.map(id => "sheets/" + id + ".png"),        // calibrated idle sheets: 4 x 4 equal cells
 		...squad.filter(id => ENTRY[id]).map(id => "entry/" + id + ".png"),   // entrance poses
 		...squad.filter(id => ATTACKS[id]).map(id => "sheets/" + id + "_attack.png"),   // attack sheets
+		...squad.map(id => "hurt/" + id + ".png"),          // hurt poses
 		...ENEMIES.map(id => "enemies/" + id + ".svg")
 	];
 	const sounds = [...new Set(squad.filter(id => ATTACKS[id]).flatMap(id => (ATTACKS[id].sfx || []).map(name => sfxFile(id, name))))];   // hit sounds, each file once
@@ -155,64 +216,185 @@ export function startStage(squad, onReady) {
 			return {x:lerp(back.x, front.x, t), y:lerp(back.y, front.y, t)};
 		}
 
+		const isBeach = startDepth >= BEACH_DEPTH;
+		let placeName = "THE ATELIER";
+		let dustColor = "#3a4058";
+		if (isBeach) {
+			placeName = "THE SHORE";
+			dustColor = "#d9b48f";                                  // sand
+		}
+
 		// ================= LAYER 1: BACKGROUND =================
 		const background = new Container(W, H).loc(0, 0);
-		new Rectangle(W, HORIZON, "#141722").loc(0, 0, background);
-		// soft light behind the arena: two circles breathing in and out of step
-		new Circle(300, ACCENT).alp(.1).loc(W / 2, HORIZON - 30, background)
-			.animate({props:{scale:1.12}, time:3, ease:"sineInOut", rewind:true, loop:true});
-		new Circle(160, ACCENT).alp(.1).loc(W / 2, HORIZON - 30, background)
-			.animate({props:{scale:.85}, time:2.2, ease:"sineInOut", rewind:true, loop:true});
-		new Tile({
-			obj:() => new Rectangle(rand(50, 90), rand(90, 230), "#1c2030"),
-			cols:16,
-			rows:1,
-			spacingH:14,
-			valign:BOTTOM
-		}).pos(0, H - Math.min(BL.y, BR.y), CENTER, BOTTOM, background);
-		// purple rain: streaks fall from above the screen and vanish behind the floor
-		loop(40, () => {
-			const length = rand(40, 180);
-			new Rectangle(2, length, ACCENT)
-				.alp(rand(.15, .45))
-				.loc(rand(0, W), -length, background)
-				.animate({
-					props:{y:HORIZON},              // the floor covers everything below the horizon
-					time:rand(.9, 2.2),             // longer streaks don't have to be faster: random looks more natural
-					ease:"linear",
-					wait:rand(0, 2),                // staggered start so they don't all fall together
-					loop:true
-				});
-		});
+		if (isBeach) drawBeachSky();
+		else drawCitySky();
 
 		// ================= LAYER 2: BATTLEFIELD =================
 		const battlefield = new Container(W, H).loc(0, 0);
+		if (isBeach) drawBeachFloor();
+		else drawCityFloor();
 
-		new Shape()
-			.f("#22273a")
-			.mt(BL.x, BL.y).lt(BR.x, BR.y).lt(FR.x, FR.y).lt(FL.x, FL.y).cp()
-			.loc(0, 0, battlefield);
+		// ---------- the city (first depths) ----------
+		function drawCitySky() {
+			new Rectangle(W, HORIZON, "#141722").loc(0, 0, background);
+			// soft light behind the arena: two circles breathing in and out of step
+			new Circle(300, ACCENT).alp(.1).loc(W / 2, HORIZON - 30, background)
+				.animate({props:{scale:1.12}, time:3, ease:"sineInOut", rewind:true, loop:true});
+			new Circle(160, ACCENT).alp(.1).loc(W / 2, HORIZON - 30, background)
+				.animate({props:{scale:.85}, time:2.2, ease:"sineInOut", rewind:true, loop:true});
+			new Tile({
+				obj:() => new Rectangle(rand(50, 90), rand(90, 230), "#1c2030"),
+				cols:16,
+				rows:1,
+				spacingH:14,
+				valign:BOTTOM
+			}).pos(0, H - Math.min(BL.y, BR.y), CENTER, BOTTOM, background);
+			// purple rain: streaks fall from above the screen and vanish behind the floor
+			loop(40, () => {
+				const length = rand(40, 180);
+				new Rectangle(2, length, ACCENT)
+					.alp(rand(.15, .45))
+					.loc(rand(0, W), -length, background)
+					.animate({
+						props:{y:HORIZON},              // the floor covers everything below the horizon
+						time:rand(.9, 2.2),             // longer streaks don't have to be faster: random looks more natural
+						ease:"linear",
+						wait:rand(0, 2),                // staggered start so they don't all fall together
+						loop:true
+					});
+			});
+		}
 
-		const grid = new Shape().loc(0, 0, battlefield);
-		grid.s(white.toAlpha(.07)).ss(1);
-		loop(25, i => {                                    // lines running toward the back
-			const a = floorPoint(i / 24, 0);
-			const b = floorPoint(i / 24, 1);
-			grid.mt(a.x, a.y).lt(b.x, b.y);
-		});
-		loop(11, i => {                                    // lines running across
-			const a = floorPoint(0, i / 10);
-			const b = floorPoint(1, i / 10);
-			grid.mt(a.x, a.y).lt(b.x, b.y);
-		});
-		new Shape().s(ACCENT.toAlpha(.7)).ss(3).mt(BL.x, BL.y).lt(BR.x, BR.y).loc(0, 0, battlefield);
+		function drawCityFloor() {
+			new Shape()
+				.f("#22273a")
+				.mt(BL.x, BL.y).lt(BR.x, BR.y).lt(FR.x, FR.y).lt(FL.x, FL.y).cp()
+				.loc(0, 0, battlefield);
+
+			const grid = new Shape().loc(0, 0, battlefield);
+			grid.s(white.toAlpha(.07)).ss(1);
+			loop(25, i => {                                    // lines running toward the back
+				const a = floorPoint(i / 24, 0);
+				const b = floorPoint(i / 24, 1);
+				grid.mt(a.x, a.y).lt(b.x, b.y);
+			});
+			loop(11, i => {                                    // lines running across
+				const a = floorPoint(0, i / 10);
+				const b = floorPoint(1, i / 10);
+				grid.mt(a.x, a.y).lt(b.x, b.y);
+			});
+			new Shape().s(ACCENT.toAlpha(.7)).ss(3).mt(BL.x, BL.y).lt(BR.x, BR.y).loc(0, 0, battlefield);
+		}
+
+		// ---------- the beach (from BEACH_DEPTH on) ----------
+		function drawBeachSky() {
+			const SEA_TOP = 215;
+			const skyColor = new GradientColor(["#2a1f4f", "#8a3f73", "#f08a5d"], [0, .55, 1], 0, 0, 0, SEA_TOP);
+			new Rectangle(W, SEA_TOP, skyColor).loc(0, 0, background);
+
+			// the setting sun: its lower half is behind the sea
+			new Circle(150, "#ffb26b").alp(.25).loc(W / 2, SEA_TOP, background)
+				.animate({props:{scale:1.15}, time:3, ease:"sineInOut", rewind:true, loop:true});
+			new Circle(75, "#ffd9a0").loc(W / 2, SEA_TOP, background);
+
+			// clouds drifting slowly to the right
+			loop(6, i => {
+				const cloud = new Container(1, 1).alp(.35).loc(i * 240, rand(95, 165), background);
+				new Circle(60, "#ffb3a0").sca(1.6, .16).loc(0, 0, cloud);
+				new Circle(40, "#ffb3a0").sca(1.4, .2).loc(45, -8, cloud);
+				cloud.animate({props:{x:cloud.x + 90}, time:rand(14, 22), ease:"sineInOut", rewind:true, loop:true});
+			});
+
+			const seaColor = new GradientColor(["#c9677a", "#5b4a86", "#2f5c86"], [0, .35, 1], 0, 0, 0, HORIZON - SEA_TOP);
+			new Rectangle(W, HORIZON - SEA_TOP, seaColor).loc(0, SEA_TOP, background);
+
+			// sunlight glittering on the water, most of it under the sun
+			loop(36, i => {
+				const y = rand(SEA_TOP + 4, HORIZON - 8);
+				let x = rand(0, W);
+				if (i < 20) x = rand(W / 2 - 80, W / 2 + 80);
+				new Rectangle(rand(20, 60), 2, "#ffe3b8")
+					.alp(.1)
+					.loc(x, y, background)
+					.animate({props:{alpha:.8}, time:rand(.6, 1.6), wait:rand(0, 1.5), ease:"sineInOut", rewind:true, loop:true});
+			});
+		}
+
+		function drawBeachFloor() {
+			const sandColor = new GradientColor(["#6b4f58", "#94705f", "#a98467"], [0, .4, 1], 0, 0, 0, H - HORIZON);
+			new Rectangle(W, H - HORIZON, sandColor).loc(0, HORIZON, battlefield);
+
+			// little ripples in the sand: longer and thicker toward the front
+			const ripples = new Shape().loc(0, 0, battlefield);
+			loop(70, () => {
+				const spot = floorPoint(rand(0, 100) / 100, rand(12, 100) / 100);
+				const length = (spot.y - BL.y) * .15 + 15;
+				ripples.s(black.toAlpha(.12)).ss(2);
+				ripples.mt(spot.x, spot.y).qt(spot.x + length / 2, spot.y - 6, spot.x + length, spot.y);
+			});
+
+			// shells and starfish
+			loop(8, i => {
+				const spot = floorPoint(rand(15, 85) / 100, rand(30, 100) / 100);
+				if (i < 3) new Poly(11, 5, .5, "#e0705a").sca(1, .5).loc(spot.x, spot.y, battlefield);
+				else new Circle(5, "#f3dcc4").sca(1, .6).loc(spot.x, spot.y, battlefield);
+			});
+
+			// two waves washing up the sand and pulling back, one after the other
+			addWave("#3f6f95", 26, 3.4, 0);
+			addWave("#2f5c86", 14, 2.6, .8);
+
+			addPalm(70, 345, 60, 1);
+			addPalm(W - 60, 340, -70, 1.05);
+			addPalm(W - 170, 322, 30, .7);
+		}
+
+		// water with a wavy, foamy edge. reach = how far it runs up the sand
+		function addWave(color, reach, time, wait) {
+			const wave = new Container(1, 1).loc(0, -6, battlefield);
+			const water = new Shape().f(color).loc(0, 0, wave);
+			const foam = new Shape().s(white.toAlpha(.75)).ss(4).loc(0, 0, wave);
+			drawWaveEdge(water);
+			water.lt(W + 80, HORIZON - 30).lt(-60, HORIZON - 30);      // up behind the edge, so no sand shows there
+			drawWaveEdge(foam);
+			wave.animate({props:{y:reach}, time:time, wait:wait, ease:"sineInOut", rewind:true, loop:true});
+		}
+
+		function drawWaveEdge(shape) {
+			shape.mt(-60, HORIZON + 4);
+			for (let x = -60; x < W + 60; x += 100) {
+				shape.qt(x + 25, HORIZON + 12, x + 50, HORIZON + 4);
+				shape.qt(x + 75, HORIZON - 4, x + 100, HORIZON + 4);
+			}
+		}
+
+		// a dark palm tree. lean = how far the top is from the foot, in pixels
+		function addPalm(x, y, lean, size) {
+			const DARK = "#1d1428";
+			const palm = new Container(1, 1).sca(size).loc(x, y, battlefield);
+			new Shape().s(DARK).ss(15, "round").mt(0, 0).qt(0, -120, lean, -220).loc(0, 0, palm);
+			const leaves = new Container(1, 1).loc(lean, -220, palm);
+			const tips = [{x:-125, y:25}, {x:-110, y:-30}, {x:-50, y:-65}, {x:50, y:-65}, {x:110, y:-30}, {x:125, y:25}, {x:-70, y:75}, {x:70, y:75}];
+			for (let i = 0; i < tips.length; i++) {
+				const tip = tips[i];
+				new Shape().f(DARK)
+					.mt(0, 0)
+					.qt(tip.x * .5, tip.y - 55, tip.x, tip.y)
+					.qt(tip.x * .5, tip.y - 15, 0, 0)
+					.loc(0, 0, leaves);
+			}
+			new Circle(9, DARK).loc(-8, 8, leaves);                 // coconuts
+			new Circle(9, DARK).loc(9, 10, leaves);
+			leaves.rotation = -3;
+			leaves.animate({props:{rotation:4}, time:rand(2, 3), ease:"sineInOut", rewind:true, loop:true});   // wind
+		}
 
 		// ---------- units ----------
 		const units = [];
 
 		// dust kicked up when someone skids to a stop
 		const dust = new Emitter({
-			obj:new Circle({min:4, max:9}, "#3a4058"),
+			obj:new Circle({min:4, max:9}, dustColor),
 			angle:{min:150, max:210},
 			force:{min:1, max:3},
 			gravity:0,
@@ -222,16 +404,16 @@ export function startStage(squad, onReady) {
 
 		// slide in from off-screen left in the forward pose, skid, then switch to the idle sheet
 		// the still forward pose, reg at the feet, scaled to match the idle (also reused for dashing to attack)
-		function makePose(id) {
-			const e = ENTRY[id];
-			const pose = new Pic("entry/" + id + ".png");
+		// folder = "entry" or "hurt", e = its line in ENTRY or HURT
+		function makePose(id, folder, e) {
+			const pose = new Pic(folder + "/" + id + ".png");
 			pose.reg(pose.width * e.feetX, pose.height);
 			return pose.sca(EYE_TO_FEET * (HEIGHTS[id] / 178) / (pose.height * (1 - e.eye)) * (e.size || 1));
 		}
 
 		function enterStage(unit, id, i) {
 			const e = ENTRY[id];
-			const pose = makePose(id).loc(0, 0, unit);
+			const pose = makePose(id, "entry", e).loc(0, 0, unit);
 			unit.art.vis(false);
 
 			const endX = unit.x;
@@ -302,15 +484,28 @@ export function startStage(squad, onReady) {
 			const scale = EYE_TO_FEET * (HEIGHTS[id] / 178) / eyeToFeet;
 			const unit = placeUnit(art, scale, allySlots[i].u, allySlots[i].d);
 			unit.id = id;
+			unit.isOperator = true;                                   // enemies don't have this
+			unit.atkStat = NORMAL_SPEED;                              // used if the stats could not be loaded
+			unit.speed = 1;
+			unit.defStat = 10;
+			unit.maxHP = 100;
+			if (stats[id]) {
+				unit.maxHP = stats[id].hp;
+				unit.defStat = stats[id].def;
+				unit.atkStat = stats[id].atk;
+				unit.speed = stats[id].spd / NORMAL_SPEED;
+			}
+			unit.critChance = unit.speed * NORMAL_SPEED * CRIT_PER_SPD;       // SPD 10 = 20%
+			unit.critDamage = CRIT_DAMAGE + unit.atkStat * CRIT_PER_ATK;      // ATK 20 = 1.7 times the damage
+			unit.hp = unit.maxHP;
+			unit.hits = 0;                                            // how many times they have been hit
+			unit.hurt = makePose(id, "hurt", HURT[id]).loc(0, 0, unit).vis(false);
+			addHealthBar(unit, 12);
 			if (ATTACKS[id]) addAttack(unit, id);
 			if (ENTRY[id]) enterStage(unit, id, i);
 			else unit.ready = true;
 		});
-		const enemies = [];
-		loop(ENEMIES, (id, i) => {
-			const art = asset("enemies/" + id + ".svg").clone().reg(64, 122);   // SVGs come from asset()
-			enemies.push(placeUnit(art, 175 * .9 / art.height, enemySlots[i].u, enemySlots[i].d));
-		});
+		const enemies = [];          // only the living ones, filled by startWave()
 
 		// depth sorting: closer units draw on top
 		function sortDepth() {
@@ -334,8 +529,14 @@ export function startStage(squad, onReady) {
 				.loc(0, 0, unit).vis(false);
 			unit.atk = atk;
 			unit.home = {x:unit.x, y:unit.y};
+			unit.attackTime = a.time / unit.speed;                 // faster operators play the attack faster
 
-			if (ENTRY[id]) unit.dash = makePose(id).loc(0, 0, unit).vis(false);   // same still pose as the entrance
+			// thin bar under the feet: fills up until the next attack
+			unit.waitBar = new Container(1, 1).loc(-25, 26, unit).vis(false);
+			new Rectangle(50, 4, "#0d1115").loc(0, 0, unit.waitBar);
+			unit.waitFill = new Rectangle(50, 4, "#22d3ee").loc(0, 0, unit.waitBar);
+
+			if (ENTRY[id]) unit.dash = makePose(id, "entry", ENTRY[id]).loc(0, 0, unit).vis(false);   // same still pose as the entrance
 		}
 
 		// dash to x, y in the entrance pose (facing the way she goes, with little hops),
@@ -363,7 +564,7 @@ export function startStage(squad, onReady) {
 			}
 			unit.animate({
 				props:{x:x, y:y},
-				time:dash ? Math.max(.25, dist / DASH_SPEED) : .35,
+				time:(dash ? Math.max(.25, dist / DASH_SPEED) : .35) / unit.speed,
 				ease:dash ? "quadOut" : "quadInOut",     // fast start, skids to a stop, like the entrance
 				events:!!dash,
 				call:() => {
@@ -560,17 +761,21 @@ export function startStage(squad, onReady) {
 		let isShaking = false;
 		function knockBack(enemy, heavy) {
 			const art = enemy.art;
+			if (enemy.isDead) return;
 			if (!enemy.isHit) {
 				enemy.isHit = true;
 				art.animate({props:{x:heavy ? 16 : 10}, time:.06, rewind:true, rewindTime:.18, ease:"quadOut"});   // knocked back
 				art.animate({props:{alpha:.35}, time:.05, rewind:true, loopCount:2});                                  // flash
 				later(.3, () => {enemy.isHit = false;});
 			}
-			if (!isShaking) {
-				isShaking = true;
-				battlefield.animate({props:{x:heavy ? 6 : 3}, time:.04, rewind:true, loopCount:2});                   // screen shake
-				later(.25, () => {isShaking = false;});
-			}
+			shakeScreen(heavy ? 6 : 3);
+		}
+
+		function shakeScreen(distance) {
+			if (isShaking) return;
+			isShaking = true;
+			battlefield.animate({props:{x:distance}, time:.04, rewind:true, loopCount:2});
+			later(.25, () => {isShaking = false;});
 		}
 
 		// ---------- Sunday's fire bolt ----------
@@ -652,18 +857,12 @@ export function startStage(squad, onReady) {
 			bolt.rot(Math.atan2(distanceY, distanceX) * 180 / Math.PI);   // point at the enemy
 
 			bookSparks.loc(startX, startY).spurt(6);
-			bolt.on("animation", () => {
-				fireTrail.loc(bolt.x, bolt.y).spurt(2);
-			});
-			bolt.animate({
-				props:{x:enemy.x, y:enemy.y - 70},
-				time:distance / BOLT_SPEED,
-				ease:"quadIn",
-				events:true,
-				call:() => {
-					bolt.removeFrom();
-					burnEnemy(enemy);
-				}
+			const start = {x:startX, y:startY};
+			const end = {x:enemy.x, y:enemy.y - 70, target:enemy};
+			const middle = {x:(startX + end.x) / 2, y:(startY + end.y) / 2};
+			flyTo(bolt, start, middle, end, distance / BOLT_SPEED, fireTrail, () => {
+				burnEnemy(enemy);
+				hurtEnemy(unit, enemy, 0);
 			});
 		}
 
@@ -737,10 +936,15 @@ export function startStage(squad, onReady) {
 
 		// a bolt or arrow flies from start to end, bending toward the middle point on the way
 		// progress goes from 0 (at the start) to 1 (at the target)
+		// end.target (if there is one) = the enemy to follow, as some of them run around
 		function flyTo(bolt, start, middle, end, time, trail, onHit) {
 			bolt.rot(Math.atan2(middle.y - start.y, middle.x - start.x) * 180 / Math.PI);
 			bolt.progress = 0;
 			bolt.on("animation", () => {
+				if (end.target) {
+					end.x = end.target.x;
+					end.y = end.target.y - 70;
+				}
 				const done = bolt.progress;
 				const left = 1 - done;
 				const newX = left * left * start.x + 2 * left * done * middle.x + done * done * end.x;
@@ -783,33 +987,39 @@ export function startStage(squad, onReady) {
 			knockBack(enemy, false);
 		}
 
-		// a random teammate who is standing still (if there is nobody, he heals himself)
-		function pickAlly(healer) {
-			const allies = [];
+		// the ally with the lowest share of HP left, himself included
+		// anyone dashing is skipped, as the bolt would miss them
+		function pickWeakestAlly(healer) {
+			let weakest = healer;
 			for (let i = 0; i < units.length; i++) {
 				const unit = units[i];
-				const isTeammate = unit.id && unit != healer;      // enemies have no id
 				const isDashing = unit.dash && unit.dash.visible;
-				if (isTeammate && unit.ready && !isDashing) allies.push(unit);
+				if (!unit.isOperator || !unit.ready || unit.hp <= 0 || isDashing) continue;
+				if (unit.hp / unit.maxHP < weakest.hp / weakest.maxHP) weakest = unit;
 			}
-			if (allies.length == 0) return healer;
-			return pluck(allies);
+			return weakest;
 		}
 
 		// both bolts leave the crossbow at the same time
 		function shootTwoBolts(unit, enemy) {
-			const ally = pickAlly(unit);
+			const ally = pickWeakestAlly(unit);
 			const start = {x:unit.x + 74, y:unit.y - 98};
 
 			// red: straight at the enemy
-			const enemyPoint = {x:enemy.x, y:enemy.y - 70};
+			const enemyPoint = {x:enemy.x, y:enemy.y - 70, target:enemy};
 			const halfway = {x:(start.x + enemyPoint.x) / 2, y:(start.y + enemyPoint.y) / 2};
-			shootBolt(start, halfway, enemyPoint, .28, HARM_RED, harmTrail, () => {harmEnemy(enemy);});
+			shootBolt(start, halfway, enemyPoint, .28, HARM_RED, harmTrail, () => {
+				harmEnemy(enemy);
+				hurtEnemy(unit, enemy, 0);
+			});
 
 			// green: up and over, then down onto the ally (who may be behind him)
 			const allyPoint = {x:ally.x, y:ally.y - 70};
 			const above = {x:start.x + 60, y:Math.min(start.y, allyPoint.y) - 230};
-			shootBolt(start, above, allyPoint, .6, HEAL_GREEN, healTrail, () => {healAlly(ally);});
+			shootBolt(start, above, allyPoint, .6, HEAL_GREEN, healTrail, () => {
+				healAlly(ally);
+				giveHP(unit, ally);
+			});
 		}
 
 		// ---------- Mitsuzane's arrow of light ----------
@@ -860,7 +1070,7 @@ export function startStage(squad, onReady) {
 			const tipX = unit.x + 88;
 			const tipY = unit.y - 95;
 			const arrow = makeArrow().loc(tipX, tipY).alp(0).sca(.2, 1);
-			arrow.animate({props:{alpha:1, scaleX:1}, time:.25, ease:"quadOut"});
+			arrow.animate({props:{alpha:1, scaleX:1}, time:.25 / unit.speed, ease:"quadOut"});
 			for (let i = 0; i < 4; i++) {
 				later(i * .08, () => {arrowGlints.loc(tipX - 80 + i * 24, tipY).spurt(3);});
 			}
@@ -877,11 +1087,14 @@ export function startStage(squad, onReady) {
 		}
 
 		// it leaves the bow level, then bends toward the enemy
-		function shootArrow(arrow, enemy) {
+		function shootArrow(unit, arrow, enemy) {
 			const start = {x:arrow.x, y:arrow.y};
-			const end = {x:enemy.x, y:enemy.y - 70};
+			const end = {x:enemy.x, y:enemy.y - 70, target:enemy};
 			const middle = {x:start.x + (end.x - start.x) * .4, y:start.y};
-			flyTo(arrow, start, middle, end, .24, arrowTrail, () => {pierceEnemy(enemy);});
+			flyTo(arrow, start, middle, end, .24, arrowTrail, () => {
+				pierceEnemy(enemy);
+				hurtEnemy(unit, enemy, 0);
+			});
 		}
 
 		// ---------- Lorelei's eldritch blasts ----------
@@ -925,16 +1138,19 @@ export function startStage(squad, onReady) {
 		}
 
 		// each blast swerves up or down a little on its way, so no two look the same
-		function shootOrb(orb, enemy, time, big) {
+		function shootOrb(unit, orb, enemy, time, big) {
 			const start = {x:orb.x, y:orb.y};
-			const end = {x:enemy.x, y:enemy.y - 70};
+			const end = {x:enemy.x, y:enemy.y - 70, target:enemy};
 			const middle = {x:(start.x + end.x) / 2, y:(start.y + end.y) / 2 + rand(-90, 90)};
-			flyTo(orb, start, middle, end, time, voidTrail, () => {voidHit(enemy, big);});
+			flyTo(orb, start, middle, end, time, voidTrail, () => {
+				voidHit(enemy, big);
+				hurtEnemy(unit, enemy, big ? 1 : 0);
+			});
 		}
 
 		function blastSpam(unit) {
 			const info = ATTACKS[unit.id];
-			const frameTime = info.time / info.frames.length;
+			const frameTime = unit.attackTime / info.frames.length;
 
 			// small blasts: one every time a hand is stretched out, each at a random enemy
 			for (let i = 1; i < info.frames.length; i++) {
@@ -943,7 +1159,7 @@ export function startStage(squad, onReady) {
 				if (isBlast && isNewFrame) {
 					later(i * frameTime, () => {
 						const orb = makeOrb(unit.x + 72, unit.y - 85, .7);
-						shootOrb(orb, pluck(enemies), .28, false);
+						shootOrb(unit, orb, pickEnemy(), .28, false);
 					});
 				}
 			}
@@ -952,10 +1168,10 @@ export function startStage(squad, onReady) {
 			let bigOrb;
 			later(info.frames.indexOf(info.chargeFrame) * frameTime, () => {
 				bigOrb = makeOrb(unit.x + 62, unit.y - 75, .2);
-				bigOrb.animate({props:{scale:1.7}, time:.34, ease:"quadIn"});
+				bigOrb.animate({props:{scale:1.7}, time:.34 / unit.speed, ease:"quadIn"});
 			});
 			later(info.frames.indexOf(info.castFrame) * frameTime, () => {
-				shootOrb(bigOrb, pluck(enemies), .35, true);
+				shootOrb(unit, bigOrb, pickEnemy(), .35, true);
 			});
 		}
 
@@ -1005,13 +1221,16 @@ export function startStage(squad, onReady) {
 		}
 
 		// all enemies are hit at the same moment, so each one needs its own emitters
-		for (let i = 0; i < enemies.length; i++) {
-			enemies[i].petals = makeBlossomPetals();
-			enemies[i].lights = makeWeakLights();
+		// (one set per enemy slot, used again by the next stage's enemies)
+		const slotPetals = [];
+		const slotLights = [];
+		for (let i = 0; i < enemySlots.length; i++) {
+			slotPetals.push(makeBlossomPetals());
+			slotLights.push(makeWeakLights());
 		}
 
-		// a glowing crack that runs along the floor from the staff to an enemy
-		function crackFloor(startX, startY, enemy, time) {
+		// a glowing crack that runs along the floor to an enemy (or, from a brute, to an operator)
+		function crackFloor(startX, startY, enemy, time, color) {
 			const steps = 10;
 			const points = [];
 			for (let i = 0; i <= steps; i++) {
@@ -1022,12 +1241,12 @@ export function startStage(squad, onReady) {
 					y:startY + (enemy.y - startY) * i / steps + bend
 				});
 			}
-			const crack = new Shape().loc(0, 0, battlefield).sha(GOLD, 0, 0, 14);
+			const crack = new Shape().loc(0, 0, battlefield).sha(color, 0, 0, 14);
 			sortDepth();                                          // puts everyone back on top of the crack
 			crack.progress = 0;
 			crack.on("animation", () => {
 				const lastPoint = Math.round(crack.progress * steps);
-				crack.c().s(GOLD).ss(4).mt(points[0].x, points[0].y);
+				crack.c().s(color).ss(4).mt(points[0].x, points[0].y);
 				for (let i = 1; i <= lastPoint; i++) {
 					crack.lt(points[i].x, points[i].y);
 				}
@@ -1079,7 +1298,7 @@ export function startStage(squad, onReady) {
 			return sign;
 		}
 
-		// enemy.isWeak is true while the debuff lasts: damage rules can check it later
+		// enemy.isWeak is true while the debuff lasts: hurtEnemy() checks it
 		function weakenEnemy(enemy) {
 			if (enemy.debuff) enemy.debuff.removeFrom();          // cast again: start over with a fresh 5 seconds
 
@@ -1120,25 +1339,27 @@ export function startStage(squad, onReady) {
 
 		function thornbloom(unit) {
 			const info = ATTACKS[unit.id];
-			const frameTime = info.time / info.frames.length;
+			const frameTime = unit.attackTime / info.frames.length;
 			const tapTime = info.frames.indexOf(info.castFrame) * frameTime;
 			const commandTime = info.frames.indexOf(info.commandFrame) * frameTime;
 			const staffX = unit.x + 25;                           // where the staff touches the floor
 
-			later(.4, () => {staffPetals.loc(staffX + 15, unit.y - 165).spurt(8);});     // petals fall from the raised staff
+			later(.4 / unit.speed, () => {staffPetals.loc(staffX + 15, unit.y - 165).spurt(8);});     // petals fall from the raised staff
 			later(tapTime, () => {
 				dust.loc(staffX, unit.y - 4).spurt(8);
 				lightRing(staffX, unit.y, GOLD, true);
 				for (let i = 0; i < enemies.length; i++) {
-					crackFloor(staffX, unit.y, enemies[i], commandTime - tapTime);
+					crackFloor(staffX, unit.y, enemies[i], commandTime - tapTime, GOLD);
 				}
 			});
 			later(commandTime, () => {
-				for (let i = 0; i < enemies.length; i++) {
-					weakenEnemy(enemies[i]);
-					enemies[i].petals.loc(enemies[i].x, enemies[i].y - 40).spurt(10);
-					knockBack(enemies[i], true);
-					lightRing(enemies[i].x, enemies[i].y, GOLD, true);
+				for (let i = enemies.length - 1; i >= 0; i--) {        // backwards: dead enemies leave the list
+					const enemy = enemies[i];
+					enemy.petals.loc(enemy.x, enemy.y - 40).spurt(10);
+					lightRing(enemy.x, enemy.y, GOLD, true);
+					knockBack(enemy, true);
+					hurtEnemy(unit, enemy, 0);
+					if (!enemy.isDead) weakenEnemy(enemy);
 				}
 			});
 		}
@@ -1146,19 +1367,19 @@ export function startStage(squad, onReady) {
 		// everyone except Rubina attacks from where they stand, so there is no dash
 		function castSpell(unit) {
 			const info = ATTACKS[unit.id];
-			const enemy = pluck(enemies);
-			const castTime = info.frames.indexOf(info.castFrame) * info.time / info.frames.length;
+			const enemy = pickEnemy();
+			const castTime = info.frames.indexOf(info.castFrame) * unit.attackTime / info.frames.length;
 			unit.busy = true;
 			unit.art.vis(false);
 			unit.atk.gotoAndStop(info.frames[0]);
 			unit.atk.vis(true);
 			unit.atk.run({
 				label:"attack",
-				time:info.time,
+				time:unit.attackTime,
 				call:() => {later(0, () => {     // next frame, outside the tween tick (see moveTo)
 					unit.atk.vis(false);
 					unit.art.vis(true);
-					unit.busy = false;
+					waitForNextAttack(unit);
 				});}
 			});
 			if (unit.id == "sunday") {
@@ -1171,22 +1392,22 @@ export function startStage(squad, onReady) {
 				later(castTime, () => {shootTwoBolts(unit, enemy);});
 			}
 			if (unit.id == "mitsuzane") {
-				const drawTime = info.frames.indexOf(info.drawFrame) * info.time / info.frames.length;
+				const drawTime = info.frames.indexOf(info.drawFrame) * unit.attackTime / info.frames.length;
 				let arrow;
-				later(.2, () => {arrowGlints.loc(unit.x - 32, unit.y - 110).spurt(6);});     // his hand at the quiver
+				later(.2 / unit.speed, () => {arrowGlints.loc(unit.x - 32, unit.y - 110).spurt(6);});     // his hand at the quiver
 				later(drawTime, () => {arrow = formArrow(unit);});
-				later(castTime, () => {shootArrow(arrow, enemy);});
+				later(castTime, () => {shootArrow(unit, arrow, enemy);});
 			}
 			if (unit.id == "lorelei") blastSpam(unit);
 			if (unit.id == "orobas") thornbloom(unit);
 		}
 
 		// glide to a random enemy, play the attack once, glide back
-		function attack(unit) {
+		function attack(unit, target) {
 			const a = ATTACKS[unit.id];
-			const target = pluck(enemies);
+			target.isHeld = true;                                  // it can't run off while she attacks it
 			const atk = unit.atk;
-			const at = f => a.frames.indexOf(f) * a.time / a.frames.length;    // when a frame comes up, in seconds
+			const at = f => a.frames.indexOf(f) * unit.attackTime / a.frames.length;    // when a frame comes up, in seconds
 			unit.busy = true;
 
 			// dash up to just in front of the enemy (drawn behind it)
@@ -1196,19 +1417,21 @@ export function startStage(squad, onReady) {
 				atk.vis(true);
 				atk.run({
 					label:"attack",
-					time:a.time,
+					time:unit.attackTime,
 					call:() => {later(0, () => {     // next frame, outside the tween tick (see moveTo)
+						target.isHeld = false;
 						// dash back home (pose flipped), then face the enemies again in the idle
 						moveTo(unit, unit.home.x, unit.home.y, () => {
 							atk.vis(false);
 							unit.art.vis(true);
 							sortDepth();
-							unit.busy = false;
+							waitForNextAttack(unit);
 						});
 					});}
 				});
 				loop(a.hits, (f, i) => {later(at(f), () => {
 					hitReact(target, i == a.hits.length - 1);
+					hurtEnemy(unit, target, i);
 					if (a.sfx && a.sfx[i]) playSfx(unit.id, a.sfx[i], target.x);
 				});});
 				if (a.fx) {
@@ -1223,13 +1446,481 @@ export function startStage(squad, onReady) {
 			});
 		}
 
+		// ================= BATTLE =================
+		let battleOn = false;        // true while there are enemies to fight
+		let depth = startDepth;
+		let lastEnemy = null;        // shots still in the air when everyone is dead fly here
+		let isOver = false;          // true after a defeat or at a checkpoint
+
+		function pickEnemy() {
+			if (enemies.length == 0) return lastEnemy;
+			return pluck(enemies);
+		}
+
+		// for Rubina: an enemy at its own spot, not one that is running (null if there is none)
+		function pickStandingEnemy() {
+			const standing = [];
+			for (let i = 0; i < enemies.length; i++) {
+				if (!enemies[i].isRunning) standing.push(enemies[i]);
+			}
+			if (standing.length == 0) return null;
+			return pluck(standing);
+		}
+
+		function startAttack(unit) {
+			if (!battleOn || !unit.ready || unit.busy || unit.hp <= 0) return;
+			const isDasher = !ATTACKS[unit.id].castFrame;             // Rubina runs to the enemy
+			const standing = pickStandingEnemy();
+			if (isDasher && standing == null) {
+				later(.3, () => {startAttack(unit);});
+				return;
+			}
+			unit.isAttacking = true;
+			unit.hurt.vis(false);
+			unit.isCrit = rand(1, 100) <= unit.critChance;            // one roll per attack: all its hits are critical, or none
+			if (isDasher) attack(unit, standing);
+			else castSpell(unit);
+		}
+
+		// after an attack: rest, then attack again. The more SPD, the shorter the rest
+		function waitForNextAttack(unit) {
+			unit.isAttacking = false;
+			if (unit.hp <= 0) {                                       // lost their last HP during the attack
+				fall(unit);
+				return;
+			}
+			const waitTime = REATTACK_TIME / unit.speed;
+			unit.waitBar.vis(true);
+			unit.waitFill.scaleX = 0;
+			unit.waitFill.animate({props:{scaleX:1}, time:waitTime, ease:"linear"});
+			later(waitTime, () => {
+				unit.waitBar.vis(false);
+				unit.busy = false;
+				if (AUTO_ATTACK) startAttack(unit);
+			});
+		}
+
+		// green bar, with red behind it for the missing HP (above enemies, under operators)
+		function addHealthBar(enemy, y) {
+			new Rectangle(84, 12, "#0d1115").loc(-42, y - 2, enemy);      // dark border
+			new Rectangle(80, 8, "#d92d2d").loc(-40, y, enemy);
+			enemy.healthFill = new Rectangle(80, 8, "#34d058").loc(-40, y, enemy);
+		}
+
+		// a number that jumps out of someone
+		function showNumber(unit, text, color, size) {
+			const number = new Label({text:text, size:size, font:"Courier New", bold:true, color:color, align:CENTER})
+				.loc(unit.x + rand(-30, 30), unit.y - 110, fx).sha(black, 2, 2, 4);
+			number.animate({props:{y:number.y - 50, alpha:0}, time:.9, ease:"quadIn", call:() => {number.removeFrom();}});
+		}
+
+		// the damage number of an enemy
+		function showDamage(enemy, damage, isCrit) {
+			let color = white;
+			let size = 30;
+			let text = damage;
+			if (enemy.isWeak) color = DEBUFF_PURPLE;
+			if (isCrit) {                                             // big and gold, with a ring
+				color = GOLD;
+				size = 46;
+				text = damage + "!";
+				lightRing(enemy.x, enemy.y - 70, GOLD, false);
+			}
+			showNumber(enemy, text, color, size);
+		}
+
+		// damage = ATK x the strength of this hit, give or take 10%, and more if the enemy is weakened or it is a critical hit
+		function hurtEnemy(unit, enemy, hit) {
+			if (enemy.isDead) return;
+			let damage = unit.atkStat * ATTACKS[unit.id].damage[hit] * rand(90, 110) / 100;
+			if (enemy.isWeak) damage = damage * WEAK_BONUS;
+			if (unit.isCrit) damage = damage * unit.critDamage;
+			damage = Math.max(1, Math.round(damage));
+			showDamage(enemy, damage, unit.isCrit);
+
+			const lostHP = Math.min(damage, enemy.hp);                // can't lose more than it has left
+			enemy.hp -= lostHP;
+			enemy.healthFill.scaleX = enemy.hp / enemy.maxHP;
+			changeTotal(enemyTotal, -lostHP);
+			if (enemy.hp <= 0) killEnemy(enemy);
+		}
+
+		function killEnemy(enemy) {
+			enemy.isDead = true;
+			enemy.debuff = null;                                      // stops the debuff particles
+			lastEnemy = enemy;
+			enemies.splice(enemies.indexOf(enemy), 1);
+			units.splice(units.indexOf(enemy), 1);
+			dust.loc(enemy.x, enemy.y - 6).spurt(8);
+			enemy.animate({props:{alpha:0}, time:.5, ease:"quadIn", call:() => {enemy.removeFrom();}});
+			if (enemies.length == 0) clearStage();
+		}
+
+		function startWave() {
+			let kinds = DEPTHS[depth - 1];
+			if (!kinds) kinds = [pluck(ENEMIES), pluck(ENEMIES), pluck(ENEMIES)];
+			let waveHP = 0;
+			for (let i = 0; i < kinds.length; i++) {
+				const id = kinds[i];
+				const art = asset("enemies/" + id + ".svg").clone().reg(64, 122);   // SVGs come from asset()
+				const enemy = placeUnit(art, 175 * .9 / art.height, enemySlots[i].u, enemySlots[i].d);
+				enemy.kind = id;
+				enemy.hpBoost = 1 + HP_GROWTH * (depth - 1);
+				enemy.maxHP = Math.round(ENEMY_INFO[id].hp * enemy.hpBoost);
+				enemy.atk = ENEMY_INFO[id].atk * (1 + ATK_GROWTH * (depth - 1));
+				enemy.home = {x:enemy.x, y:enemy.y};
+				enemy.hp = enemy.maxHP;
+				enemy.petals = slotPetals[i];
+				enemy.lights = slotLights[i];
+				addHealthBar(enemy, -148);
+				enemies.push(enemy);
+				waveHP += enemy.maxHP;
+
+				if (depth > startDepth) {                              // later depths: run in from the right
+					const endX = enemy.x;
+					enemy.x = endX + 700;
+					enemy.animate({props:{x:endX}, time:.7, wait:i * .15, ease:"quadOut"});
+				}
+			}
+			fillTotal(enemyTotal, waveHP);
+			sortDepth();
+		}
+
+		function startFight() {
+			if (isOver) return;
+			battleOn = true;
+			for (let i = 0; i < enemies.length; i++) {
+				const enemy = enemies[i];
+				later(rand(80, 250) / 100, () => {enemyTurn(enemy);});
+			}
+			if (!AUTO_ATTACK) return;
+			for (let i = 0; i < units.length; i++) {
+				const unit = units[i];
+				if (unit.isOperator) later(rand(0, 60) / 100, () => {startAttack(unit);});   // not all in the same instant
+			}
+		}
+
+		function clearStage() {
+			if (isOver) return;
+			battleOn = false;
+			const cleared = "DEPTH " + depth + " CLEARED";
+			if (depth % CHECKPOINT_EVERY == 0) {
+				isOver = true;                                        // this battle is done: main.js opens the squad screen
+				later(.8, () => {showMessage(cleared, 0, "#c8f8ff");});
+				later(2.6, () => {onCheckpoint(depth);});
+				return;
+			}
+			later(.8, () => {
+				if (!isOver) showMessage(cleared, 1.6, "#c8f8ff");
+			});
+			later(1.4, restSquad);
+			later(2.8, () => {
+				if (isOver) return;
+				depth += 1;
+				depthLabel.text = placeName + " // DEPTH " + depth;
+				timeLeft = BATTLE_TIME;
+				showTime();
+				startWave();
+			});
+			later(4, startFight);
+		}
+
+		// everyone still standing gets some HP back between two depths
+		function restSquad() {
+			for (let i = 0; i < units.length; i++) {
+				if (units[i].isOperator) addHP(units[i], units[i].maxHP * REST_HEAL);
+			}
+		}
+
+		function lose(text) {
+			if (isOver) return;
+			isOver = true;
+			battleOn = false;
+			later(.8, () => {showMessage(text, 0, "#ff5a5a");});
+		}
+
+		// ================= ENEMIES FIGHT BACK =================
+		const ENEMY_RED = "#ff3048";
+
+		// red sparks when an operator is hit
+		const hurtSparks = new Emitter({
+			obj:[lightBall(22, ENEMY_RED), lightBall(12, ENEMY_RED), twinkle(9, "#ffd0d6")],
+			angle:{min:120, max:240},                           // away from the enemies
+			force:{min:2, max:7},
+			gravity:0,
+			life:.45,
+			shrink:true,
+			startPaused:true
+		}).loc(0, 0, fx);
+		hurtSparks.particles.ble("lighter");
+		const orbTrail = makeTrail(ENEMY_RED);
+		const ENEMY_RUN_SPEED = 900;     // pixels per second
+
+		// a random operator who is standing at their own spot (null if there is nobody)
+		function pickOperator() {
+			const targets = [];
+			for (let i = 0; i < units.length; i++) {
+				const unit = units[i];
+				if (unit.isOperator && unit.ready && unit.hp > 0 && unit.x == unit.home.x) targets.push(unit);
+			}
+			if (targets.length == 0) return null;
+			return pluck(targets);
+		}
+
+		// one attack, then the same again after a rest, until the enemy dies or the battle ends
+		function enemyTurn(enemy) {
+			if (!battleOn || enemy.isDead) return;
+			const info = ENEMY_INFO[enemy.kind];
+			const target = pickOperator();
+			const isStuck = info.melee && enemy.isHeld;              // Rubina is hitting it
+			if (target == null || isStuck) {                         // nobody to hit right now: try again soon
+				later(.4, () => {enemyTurn(enemy);});
+				return;
+			}
+			if (info.melee) {
+				meleeAttack(enemy, target);                           // rests after running back
+				return;
+			}
+			if (enemy.kind == "brute") slamFloor(enemy, target);
+			if (enemy.kind == "drone") shootLaser(enemy, target);
+			if (enemy.kind == "hexer") curseSquad(enemy);
+			if (enemy.kind == "mender") healOrShoot(enemy, target);
+			restEnemy(enemy);
+		}
+
+		function restEnemy(enemy) {
+			later(ENEMY_INFO[enemy.kind].wait * rand(90, 110) / 100, () => {enemyTurn(enemy);});
+		}
+
+		// run to x, y: turned that way and leaning forward
+		function runEnemy(enemy, x, y, done) {
+			const distanceX = x - enemy.x;
+			const distanceY = y - enemy.y;
+			const distance = Math.sqrt(distanceX * distanceX + distanceY * distanceY);
+			let side = 1;                                            // 1 = facing left, the way they are drawn
+			if (distanceX > 0) side = -1;
+			enemy.art.scaleX = Math.abs(enemy.art.scaleX) * side;
+			enemy.art.rotation = -10 * side;
+			dust.loc(enemy.x, enemy.y - 6).spurt(4);
+			enemy.animate({
+				props:{x:x, y:y},
+				time:Math.max(.25, distance / ENEMY_RUN_SPEED),
+				ease:"quadOut",
+				call:() => {
+					if (enemy.isDead) return;
+					enemy.art.rotation = 0;
+					sortDepth();
+					later(0, done);                                   // next frame, outside the tween tick (see moveTo)
+				}
+			});
+		}
+
+		// grunt, hound and reaper: run up, hit, run back
+		function meleeAttack(enemy, target) {
+			const info = ENEMY_INFO[enemy.kind];
+			enemy.isRunning = true;
+			runEnemy(enemy, target.home.x + 80, target.home.y + 2, () => {
+				for (let i = 0; i < info.hits; i++) {
+					later(.15 + i * .22, () => {strike(enemy, target);});
+				}
+				later(.5 + info.hits * .2, () => {
+					if (enemy.isDead) return;
+					runEnemy(enemy, enemy.home.x, enemy.home.y, () => {
+						enemy.art.scaleX = Math.abs(enemy.art.scaleX);   // face the squad again
+						enemy.isRunning = false;
+						restEnemy(enemy);
+					});
+				});
+			});
+		}
+
+		// one melee blow: a red slash from the top right to the bottom left
+		function strike(enemy, target) {
+			if (enemy.isDead) return;
+			let size = 100;
+			if (enemy.kind == "hound") size = 60;
+			if (enemy.kind == "reaper") size = 135;
+			enemy.art.animate({props:{rotation:-14}, time:.08, rewind:true, rewindTime:.14, ease:"quadOut"});
+			slash({x:target.home.x + 30, y:target.home.y - 75, R:size, from:-50, to:-215, thick:size * .35, time:.1, color:ENEMY_RED, edge:null});
+			later(.1, () => {
+				const taken = hurtOperator(enemy, target);
+				if (enemy.kind == "reaper" && taken > 0) healEnemy(enemy, taken);
+			});
+		}
+
+		// mender and reaper
+		function healEnemy(enemy, amount) {
+			if (enemy.isDead) return;
+			const healing = Math.min(Math.round(amount), enemy.maxHP - enemy.hp);   // not above full HP
+			if (healing == 0) return;
+			enemy.hp += healing;
+			enemy.healthFill.scaleX = enemy.hp / enemy.maxHP;
+			showNumber(enemy, "+" + healing, HEAL_GREEN, 30);
+			changeTotal(enemyTotal, healing);
+		}
+
+		// hexer: a curse under everyone's feet, one after the other
+		function curseSquad(enemy) {
+			const glow = lightBall(40, VIOLET).loc(enemy.x - 58, enemy.y - 115, fx).ble("lighter").sca(.2);
+			glow.animate({props:{scale:1.3}, time:.5, ease:"quadIn"});
+			later(.55, () => {
+				glow.removeFrom();
+				if (enemy.isDead) return;
+				const targets = [];
+				for (let i = 0; i < units.length; i++) {
+					if (units[i].isOperator) targets.push(units[i]);
+				}
+				for (let i = 0; i < targets.length; i++) {
+					later(i * .12, () => {
+						lightRing(targets[i].x, targets[i].y, VIOLET, true);
+						hurtOperator(enemy, targets[i]);
+					});
+				}
+			});
+		}
+
+		// mender: heals the enemy that needs it most. If nobody does, it shoots an orb instead
+		function healOrShoot(enemy, target) {
+			let wounded = null;
+			for (let i = 0; i < enemies.length; i++) {
+				const other = enemies[i];
+				if (other == enemy || other.hp == other.maxHP) continue;
+				if (wounded == null || other.hp / other.maxHP < wounded.hp / wounded.maxHP) wounded = other;
+			}
+			const start = {x:enemy.x - 53, y:enemy.y - 112};          // its lantern
+			if (wounded) {
+				const orb = lightBall(26, HEAL_GREEN).loc(start.x, start.y, fx).ble("lighter");
+				const end = {x:wounded.x, y:wounded.y - 70, target:wounded};
+				const middle = {x:(start.x + end.x) / 2, y:Math.min(start.y, end.y) - 90};
+				flyTo(orb, start, middle, end, .5, healTrail, () => {
+					if (wounded.isDead) return;
+					lightRing(wounded.x, wounded.y, HEAL_GREEN, true);
+					healEnemy(wounded, ENEMY_INFO.mender.heal * enemy.hpBoost);
+				});
+			} else {
+				const orb = lightBall(22, ENEMY_RED).loc(start.x, start.y, fx).ble("lighter");
+				const end = {x:target.x, y:target.y - 70};
+				const middle = {x:(start.x + end.x) / 2, y:(start.y + end.y) / 2 - 60};
+				flyTo(orb, start, middle, end, .45, orbTrail, () => {hurtOperator(enemy, target);});
+			}
+		}
+
+		// brute: jumps and lands so hard that the floor cracks all the way to the operator
+		function slamFloor(enemy, target) {
+			enemy.art.animate({props:{y:-45}, time:.28, rewind:true, rewindTime:.14, ease:"quadOut"});
+			later(.44, () => {
+				if (enemy.isDead) return;
+				dust.loc(enemy.x, enemy.y - 4).spurt(8);
+				lightRing(enemy.x, enemy.y, ENEMY_RED, true);
+				shakeScreen(8);
+				crackFloor(enemy.x, enemy.y, target, .25, ENEMY_RED);
+				later(.25, () => {
+					lightRing(target.x, target.y, ENEMY_RED, true);
+					hurtOperator(enemy, target);
+				});
+			});
+		}
+
+		// drone: its eye glows, then a laser
+		function shootLaser(enemy, target) {
+			const eyeX = enemy.x - 5;
+			const eyeY = enemy.y - 78;
+			const glow = lightBall(34, ENEMY_RED).loc(eyeX, eyeY, fx).ble("lighter").sca(.2);
+			glow.animate({props:{scale:1.2}, time:.4, ease:"quadIn"});
+			later(.42, () => {
+				glow.removeFrom();
+				if (enemy.isDead) return;
+				const laser = new Shape().loc(0, 0, fx).sha(ENEMY_RED, 0, 0, 18);
+				laser.s(ENEMY_RED).ss(8).mt(eyeX, eyeY).lt(target.x, target.y - 75);
+				laser.s(white).ss(3).mt(eyeX, eyeY).lt(target.x, target.y - 75);
+				laser.animate({props:{alpha:0}, time:.25, ease:"quadIn", call:() => {laser.removeFrom();}});
+				hurtOperator(enemy, target);
+			});
+		}
+
+		// damage = the enemy's ATK, give or take 10%, minus what the operator's DEF blocks
+		// returns the HP they lost
+		function hurtOperator(enemy, unit) {
+			if (unit.hp <= 0 || isOver) return 0;
+			if (unit.x != unit.home.x) return 0;                     // already running: dodged
+			const block = Math.min(MAX_BLOCK, unit.defStat * BLOCK_PER_DEF);
+			let damage = enemy.atk * rand(90, 110) / 100 * (100 - block) / 100;
+			damage = Math.max(1, Math.round(damage));
+			showNumber(unit, damage, "#ff6b7d", 30);
+			hurtSparks.loc(unit.x, unit.y - 70).spurt(14);
+
+			const lostHP = Math.min(damage, unit.hp);
+			unit.hp -= lostHP;
+			unit.healthFill.scaleX = unit.hp / unit.maxHP;
+			changeTotal(squadTotal, -lostHP);
+
+			if (!unit.isAttacking) {                                 // a hit doesn't stop an attack
+				if (unit.hp <= 0) fall(unit);
+				else showHurt(unit);
+			}
+			return lostHP;
+		}
+
+		// swap to the hurt pose for a moment, pushed back and flashing
+		function showHurt(unit) {
+			unit.hits += 1;
+			const thisHit = unit.hits;
+			unit.art.vis(false);
+			unit.hurt.vis(true);
+			if (!unit.isPushed) {                                    // like the enemies: no second push during the first
+				unit.isPushed = true;
+				unit.hurt.animate({props:{x:-14}, time:.07, rewind:true, rewindTime:.25, ease:"quadOut"});
+				unit.hurt.animate({props:{alpha:.4}, time:.06, rewind:true, loopCount:2});
+				later(.4, () => {unit.isPushed = false;});
+			}
+			later(.5, () => {
+				if (unit.hits != thisHit || unit.isAttacking) return;   // hit again, or attacking by now
+				unit.hurt.vis(false);
+				unit.art.vis(true);
+			});
+		}
+
+		// an operator with no HP left: stays in the hurt pose, then fades away
+		function fall(unit) {
+			unit.hits += 1;                                          // so showHurt() doesn't bring back the idle
+			units.splice(units.indexOf(unit), 1);
+			unit.art.vis(false);
+			unit.atk.vis(false);
+			unit.waitBar.alp(0);
+			unit.hurt.vis(true);
+			dust.loc(unit.x, unit.y - 6).spurt(8);
+			unit.animate({props:{alpha:0}, time:.6, wait:.5, ease:"quadIn", call:() => {unit.removeFrom();}});
+
+			let standing = 0;
+			for (let i = 0; i < units.length; i++) {
+				if (units[i].isOperator) standing += 1;
+			}
+			if (standing == 0) lose("DEFEAT AT DEPTH " + depth);
+		}
+
+		// Minami's green bolt
+		function giveHP(healer, unit) {
+			if (unit.hp <= 0) return;                                 // too late
+			let healing = healer.atkStat * HEAL_POWER;
+			if (healer.isCrit) healing = healing * healer.critDamage;
+			addHP(unit, healing);
+		}
+
+		function addHP(unit, amount) {
+			if (unit.hp <= 0) return;
+			const healing = Math.min(Math.round(amount), unit.maxHP - unit.hp);   // not above full HP
+			if (healing == 0) return;
+			unit.hp += healing;
+			unit.healthFill.scaleX = unit.hp / unit.maxHP;
+			showNumber(unit, "+" + healing, HEAL_GREEN, 30);
+			changeTotal(squadTotal, healing);
+		}
+
 		// tag mode: ZIM doesn't scale the canvas (CSS does), so test against F.mouseX / F.mouseY
-		const clickable = () => units.filter(u => u.atk && u.ready && !u.busy);
+		const clickable = () => units.filter(u => u.atk && u.ready && !u.busy && battleOn);
 		S.on("stagemousedown", () => {
 			const unit = clickable().find(u => u.art.hitTestPoint(F.mouseX, F.mouseY));
-			if (!unit) return;
-			if (ATTACKS[unit.id].castFrame) castSpell(unit);
-			else attack(unit);
+			if (unit) startAttack(unit);
 		});
 		S.on("stagemousemove", () => {
 			const over = clickable().some(u => u.art.hitTestPoint(F.mouseX, F.mouseY));
@@ -1250,16 +1941,96 @@ export function startStage(squad, onReady) {
 		const hud = new Container(W, H).loc(0, 0).noMouse();
 
 		// a health bar: straight at the screen edge, slanted next to the timer
-		function drawBar(edgeX, slantTopX, slantBottomX) {
-			new Shape().f(YELLOW).s(white).ss(2)
-				.mt(edgeX, 28).lt(slantTopX, 28).lt(slantBottomX, 52).lt(edgeX, 52).cp()
-				.sha(YELLOW, 0, 0, 14).loc(0, 0, hud);
+		// direction = 1 grows to the right (squad), -1 grows to the left (enemies)
+		// amount = how full it is, from 0 to 1. The slanted end moves, so it stays angled
+		function drawBar(bar, edgeX, direction, amount, color) {
+			bar.c();
+			if (amount <= 0) return;
+			const length = 494 * amount;
+			bar.f(color)
+				.mt(edgeX, 28).lt(edgeX + direction * length, 28)
+				.lt(edgeX + direction * (length + 12), 52).lt(edgeX, 52).cp();
 		}
-		drawBar(40, 534, 546);               // the squad, on the left
-		drawBar(W - 40, W - 534, W - 546);   // the enemies, on the right
+		function makeBar() {
+			return new Shape().loc(0, 0, hud);
+		}
 
-		new Label({text:"THE ATELIER // DEPTH 1", size:18, font:"Courier New", color:white.toAlpha(.7)})
+		// a side's total: an empty bar, red for HP just lost, then yellow for the HP that is left
+		function makeTotal(edgeX, direction) {
+			drawBar(makeBar(), edgeX, direction, 1, "#2a1216");
+			return {
+				edgeX:edgeX,
+				direction:direction,
+				redBar:makeBar(),
+				yellowBar:makeBar().sha(YELLOW, 0, 0, 14),
+				hp:0,
+				maxHP:0,
+				redAmount:1,         // how much red is showing
+				redGoal:1,           // where it is shrinking to
+				round:0              // goes up each time the bar is filled
+			};
+		}
+		const squadTotal = makeTotal(40, 1);             // on the left
+		const enemyTotal = makeTotal(W - 40, -1);        // on the right
+
+		// white outlines on top
+		new Shape().s(white).ss(2)
+			.mt(40, 28).lt(534, 28).lt(546, 52).lt(40, 52).cp()
+			.mt(W - 40, 28).lt(W - 534, 28).lt(W - 546, 52).lt(W - 40, 52).cp()
+			.loc(0, 0, hud);
+
+		function fillTotal(total, hp) {
+			total.hp = hp;
+			total.maxHP = hp;
+			total.redAmount = 1;
+			total.redGoal = 1;
+			total.round += 1;
+			drawBar(total.redBar, total.edgeX, total.direction, 1, "#ff3b3b");
+			drawBar(total.yellowBar, total.edgeX, total.direction, 1, YELLOW);
+		}
+
+		// change is negative for damage and positive for healing
+		// the yellow bar moves at once. The red behind it only follows after LINGER_TIME
+		function changeTotal(total, change) {
+			const before = total.hp / total.maxHP;
+			total.hp += change;
+			const amount = total.hp / total.maxHP;
+			drawBar(total.yellowBar, total.edgeX, total.direction, amount, YELLOW);
+			if (change > 0) return;
+
+			if (total.redAmount < before) {                          // after healing, the red starts from the new HP
+				total.redAmount = before;
+				total.redGoal = before;
+			}
+			const thisRound = total.round;
+			later(LINGER_TIME, () => {
+				if (total.round == thisRound) total.redGoal = amount;   // ignore hits from the stage before
+			});
+		}
+
+		function shrinkRed(total) {
+			if (total.redAmount - total.redGoal < .001) return;
+			total.redAmount += (total.redGoal - total.redAmount) * .2;    // quick at first, then slower
+			if (total.redAmount - total.redGoal < .002) total.redAmount = total.redGoal;
+			drawBar(total.redBar, total.edgeX, total.direction, total.redAmount, "#ff3b3b");
+		}
+		timers.add(interval(.03, () => {
+			shrinkRed(squadTotal);
+			shrinkRed(enemyTotal);
+		}));
+
+		const depthLabel = new Label({text:placeName + " // DEPTH " + depth, size:18, font:"Courier New", color:white.toAlpha(.7)})
 			.loc(40, 64, hud);
+
+		// big text in the middle of the screen. time = 0 keeps it there
+		function showMessage(text, time, color) {
+			const message = new Label({text:text, size:64, font:"Courier New", bold:true, color:color, align:CENTER})
+				.loc(W / 2, 190, hud).sha(color, 0, 0, 24).alp(0);
+			message.animate({props:{alpha:1}, time:.3});
+			if (time > 0) later(time, () => {
+				message.animate({props:{alpha:0}, time:.3, call:() => {message.removeFrom();}});
+			});
+		}
 
 		// timer panel: its sides follow the slant of the bars
 		new Shape().f(PANEL).s(CYAN).ss(2)
@@ -1284,19 +2055,31 @@ export function startStage(squad, onReady) {
 		}
 		hologram.animate({props:{alpha:.75}, time:.9, ease:"sineInOut", rewind:true, loop:true});
 
-		// count down once a second, starting when the doors are open
 		let timeLeft = BATTLE_TIME;
-		function countDown() {
-			timeLeft -= 1;
+		function showTime() {
 			let timeText = String(timeLeft);
 			if (timeLeft < 10) timeText = "0" + timeLeft;
 			pinkNumber.text = timeText;
 			blueNumber.text = timeText;
 			brightNumber.text = timeText;
 		}
-		later(1.4, () => {
-			timers.add(interval(1, countDown, BATTLE_TIME));   // stops at 0; in timers so Restart can stop it too
-		});
+		// once a second, but only while fighting
+		function countDown() {
+			if (!battleOn || timeLeft == 0) return;
+			timeLeft -= 1;
+			showTime();
+			if (timeLeft == 0) lose("TIME UP");
+		}
+		timers.add(interval(1, countDown));          // in timers so Restart can stop it too
+
+		let squadHP = 0;
+		for (let i = 0; i < units.length; i++) {
+			squadHP += units[i].maxHP;                                // only the squad is on stage so far
+		}
+		fillTotal(squadTotal, squadHP);
+
+		startWave();
+		later(2.6, startFight);                     // the doors are open and everyone has run in
 
 		S.update();
 		if (onReady) onReady();

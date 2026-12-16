@@ -1,6 +1,7 @@
 // =========================================================
 // SKILL POINTS
-// 10 points shared by every operator. Press and hold an operator's
+// 10 points shared by every operator, and 10 more at every checkpoint.
+// Press and hold an operator's
 // picture to open their details, with - and + for each stat.
 // =========================================================
 
@@ -10,7 +11,8 @@ const HOLD_TIME = 700;   // milliseconds, the ring's delay + transition in main.
 const pointsLeftText = document.getElementById("points-left");
 const cards = document.querySelectorAll(".card");
 
-let skillPoints = 0;   // how many points the player starts with
+let startPoints = 0;   // how many points a new run begins with
+let skillPoints = 0;   // how many points there are now (more after each checkpoint)
 let gains = {};        // what one point adds, e.g. gains.hp = 10
 let baseStats = {};    // from the database, e.g. baseStats.rubina.hp = 160
 let spent = {};        // points given out, e.g. spent["rubina-atk"] = 3
@@ -170,13 +172,44 @@ async function loadStats() {
     return;
   }
   const result = await response.json();
-  skillPoints = result.skill_points;
+  startPoints = result.skill_points;
+  skillPoints = startPoints;
   gains = result.gains;
   baseStats = result.base_stats;
 
   for (let i = 0; i < cards.length; i++) {
     addDetails(cards[i]);
   }
+  if (getPointsLeft() < 0) clearPoints();    // left over from a run with more points
+  showPoints();
+}
+
+// take every point back
+function clearPoints() {
+  for (const key in spent) {
+    spent[key] = 0;
+  }
+  sessionStorage.setItem(POINTS_KEY, JSON.stringify(spent));
+}
+
+document.getElementById("reset-points").addEventListener("click", () => {
+  if (skillPoints === 0) return;             // the stats could not be loaded
+  clearPoints();
+  showPoints();
+});
+
+// a checkpoint was reached
+export function addSkillPoints(amount) {
+  if (skillPoints === 0) return;
+  skillPoints += amount;
+  showPoints();
+}
+
+// back to a new run: the extra points are gone
+export function startOverPoints() {
+  if (skillPoints === 0) return;
+  skillPoints = startPoints;
+  if (getPointsLeft() < 0) clearPoints();
   showPoints();
 }
 
@@ -190,6 +223,21 @@ export function getSquadPoints(squad) {
     }
   }
   return points;
+}
+
+// the squad's final stats for the battle, e.g. stats.rubina.atk = 14 + spent points
+export function getBattleStats(squad) {
+  const stats = {};
+  for (let i = 0; i < squad.length; i++) {
+    const operator = squad[i];
+    if (!baseStats[operator]) continue;      // the stats could not be loaded
+    stats[operator] = {};
+    for (let j = 0; j < STAT_NAMES.length; j++) {
+      const stat = STAT_NAMES[j];
+      stats[operator][stat] = baseStats[operator][stat] + spent[operator + "-" + stat] * gains[stat];
+    }
+  }
+  return stats;
 }
 
 loadStats();

@@ -31,7 +31,7 @@
     <section class="select">
       <header class="select-header">
         <div>
-          <p class="sub">SIMULATION 01 // PREPARATION</p>
+          <p class="sub" id="select-note">SIMULATION 01 // PREPARATION</p>
           <h1>ASSEMBLE SQUAD</h1>
         </div>
         <div class="header-right">
@@ -42,7 +42,8 @@
           {% endif %}
           <p class="points-line">
             <span id="points-left" aria-live="polite"></span>
-            <span class="points-help">// PRESS AND HOLD AN OPERATOR</span>
+            <button type="button" id="reset-points" class="reset-points">RESET</button>
+            <span class="points-help">// HOLD AN OPERATOR</span>
           </p>
         </div>
       </header>
@@ -138,5 +139,6 @@
   <audio id="bgm" src="assets/audio/Stronghold_Protocol.mp3" loop></audio>
   <!-- put your battle track in assets/audio/ and match the name here -->
   <audio id="battle-bgm" src="assets/audio/battle.mp3" loop></audio>
+  <audio id="battle-bgm-2" src="assets/audio/battle2.mp3" loop></audio>
 </body>
 </html>
