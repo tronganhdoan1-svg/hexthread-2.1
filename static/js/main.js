@@ -1,5 +1,6 @@
 import "https://zimjs.org/cdn/020/zim";
-import {startStage, BEACH_DEPTH} from "./stage.js";
+import {startStage} from "./stage.js";
+import {BEACH_DEPTH} from "./battle/settings.js";
 import {getSquadPoints, getBattleStats, addSkillPoints, startOverPoints} from "./points.js";
 import {createSquad, getTitle} from "./portraits.js";
 
