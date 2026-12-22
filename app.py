@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from flask import (
     Flask, jsonify, redirect, render_template, request, session
 )
+from werkzeug.security import check_password_hash, generate_password_hash
 
 load_dotenv()
 
@@ -103,7 +104,7 @@ def signup():
                 else:
                     cursor.execute(
                         "INSERT INTO users (username, password) VALUES (%s, %s)",
-                        (username, password)
+                        (username, generate_password_hash(password))
                     )
                     conn.commit()
                     return redirect("/signin?created=1")
@@ -142,12 +143,11 @@ def signin():
             conn, cursor = open_db(dictionary=True)
             try:
                 cursor.execute(
-                    "SELECT uID, username "
-                    "FROM users WHERE username = %s AND password = %s",
-                    (username, password)
+                    "SELECT uID, username, password FROM users WHERE username = %s",
+                    (username,)
                 )
                 user = cursor.fetchone()
-                if user is None:
+                if user is None or not check_password_hash(user["password"], password):
                     message = "The username or password is incorrect."
                 elif not app.config["SECRET_KEY"]:
                     message = "Set SECRET_KEY in .env to enable build saving."
